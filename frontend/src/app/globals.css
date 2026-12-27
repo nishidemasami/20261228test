@@ -1,0 +1,153 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  background: #f6f4ed;
+  color: #222821;
+  margin: 0;
+  font:
+    16px/1.8 system-ui,
+    sans-serif;
+}
+main {
+  max-width: 1160px;
+  margin: auto;
+  padding: 0 5vw 12vh;
+}
+header,
+aside {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1em;
+  padding: 1em 0;
+  border-bottom: 1px solid;
+  flex-wrap: wrap;
+}
+b,
+h1,
+h2 {
+  font-family: "Yu Mincho", serif;
+}
+b {
+  font-size: 1.55rem;
+}
+aside {
+  position: sticky;
+  top: 0;
+  background: #fbe3b7;
+  padding: 12px;
+  z-index: 1;
+}
+section {
+  padding: 8vh 0 6vh;
+}
+h1 {
+  font-size: clamp(1.8rem, 5vw, 4rem);
+  line-height: 1.3;
+  margin: 0.3em 0;
+  letter-spacing: 0.04em;
+}
+small {
+  font: 600 12px monospace;
+  color: #a13923;
+  letter-spacing: 0.14em;
+}
+article {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  gap: 4vw;
+  border-top: 1px solid #acaea1;
+  padding: 36px 0;
+  overflow-wrap: anywhere;
+}
+p {
+  white-space: pre-wrap;
+}
+pre {
+  margin: 0;
+  padding: clamp(18px, 3vw, 44px);
+  font: 15px/1.9 monospace;
+  overflow: auto;
+  max-height: 70vh;
+  align-content: safe center;
+  min-height: 300px;
+}
+.ink {
+  background: #151e32;
+  color: #d2e7fa;
+  --key: #ff998d;
+  --lit: #a8ded9;
+}
+.paper {
+  background: #ede4cc;
+  color: #403423;
+  --key: #9f2825;
+  --lit: #125066;
+}
+.forest {
+  background: #0d372d;
+  color: #ebf4dc;
+  --key: #ffd77e;
+  --lit: #adf8c8;
+}
+.hljs-keyword,
+.hljs-title,
+.hljs-tag,
+.hljs-built_in {
+  color: var(--key);
+}
+.hljs-number,
+.hljs-string,
+.hljs-attr,
+.hljs-literal {
+  color: var(--lit);
+}
+.hljs-comment {
+  font-style: italic;
+  opacity: 0.8;
+}
+summary,
+button {
+  cursor: pointer;
+}
+a,
+summary {
+  color: #863622;
+}
+details {
+  margin: 1em 0;
+}
+form {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+input,
+textarea,
+select,
+button {
+  font: inherit;
+  padding: 8px 14px;
+  background: white;
+  border: 1px solid #bebaa9;
+  max-width: 100%;
+}
+button {
+  background: #293c31;
+  color: white;
+  border: 0;
+}
+@media (max-width: 760px) {
+  article {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  header details[open] {
+    width: 100%;
+  }
+  pre {
+    font-size: 13px;
+  }
+}

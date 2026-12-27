@@ -1,0 +1,306 @@
+"use client";
+import { useState, useEffect, FormEvent } from "react";
+import type { CognitoUserSession } from "amazon-cognito-identity-js";
+import hljs from "highlight.js/lib/common";
+
+type Work = {
+  id: string;
+  title: string;
+  code: string;
+  note: string;
+  credit: string;
+  theme: string;
+  source: string;
+};
+const example: Work = {
+  id: "",
+  title: "波の織物",
+  theme: "ink",
+  credit: "プログラ魅 ｜ MIT",
+  source:
+    "https://github.com/nishidemasami/20261228test/blob/main/frontend/src/app/page.tsx",
+  note: "一行ごとにずれる余弦の波。空白の幅だけで、織り目がゆっくりとほどけます。",
+  code: `for (let y = 0; y < 24; y++) {
+  const gap = 8 + 7 * Math.cos(y / 4)
+  const thread = " ".repeat(gap) + "╱"
+  console.log(thread.repeat(5))
+}`,
+};
+const path = "/api/works";
+function Painting({ code, theme }: Pick<Work, "code" | "theme">) {
+  return (
+    <pre className={theme}>
+      <code
+        dangerouslySetInnerHTML={{ __html: hljs.highlightAuto(code).value }}
+      />
+    </pre>
+  );
+}
+async function read(url: string) {
+  const r = await fetch(url);
+  if (!r.ok) throw Error();
+  return r.json();
+}
+function Comments({
+  url,
+  member,
+  send,
+}: {
+  url: string;
+  member: boolean;
+  send: (e: FormEvent<HTMLFormElement>, url: string) => void;
+}) {
+  const [notes, set] = useState<{ id: string; text: string }[] | null>(null);
+  const [failed, fail] = useState(false);
+  return (
+    <details
+      onToggle={(e) => {
+        if (e.currentTarget.open && !notes)
+          read(url)
+            .then(set)
+            .catch(() => fail(true));
+      }}
+    >
+      <summary>コメントを見る</summary>
+      {notes ? (
+        notes.length ? (
+          notes.map((n) => <p key={n.id}>{n.text}</p>)
+        ) : (
+          <p>まだコメントはありません。</p>
+        )
+      ) : failed ? (
+        "読み込めませんでした"
+      ) : (
+        "読み込み中…"
+      )}
+      {member ? (
+        <form onSubmit={(e) => send(e, url)}>
+          <textarea
+            name="text"
+            required
+            maxLength={800}
+            aria-label="コメント"
+          />
+          <button>コメントを投稿</button>
+        </form>
+      ) : (
+        <p>コメントするにはログインしてください。</p>
+      )}
+    </details>
+  );
+}
+export default function Home() {
+  const [works, setWorks] = useState<Work[]>([]);
+  const [session, login] = useState<CognitoUserSession | null>(null);
+  const [mode, choose] = useState("ログイン");
+  const [message, tell] = useState("");
+  const [theme, paint] = useState("ink");
+  const [code, edit] = useState("");
+  const [busy, wait] = useState(false);
+  useEffect(() => {
+    read(path)
+      .then(setWorks)
+      .catch(() => tell("投稿を取得できません。常設作品を表示しています。"));
+  }, []);
+  async function auth(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const data = new FormData(form);
+    wait(true);
+    try {
+      const { authenticate } = await import("./auth");
+      const result = await authenticate(
+        mode,
+        String(data.get("email")).trim(),
+        String(data.get("password")),
+        String(data.get("code")),
+      );
+      if (result) {
+        login(result);
+        tell("ログインしました");
+      } else if (mode === "登録") {
+        choose("確認");
+        tell("メールの確認コードを入力してください。");
+      } else {
+        choose("ログイン");
+        tell("登録完了。ログインしてください。");
+      }
+    } catch (err) {
+      tell(err instanceof Error ? err.message : "認証できませんでした");
+    } finally {
+      wait(false);
+    }
+  }
+  async function send(e: FormEvent<HTMLFormElement>, url: string) {
+    e.preventDefault();
+    if (busy) return;
+    if (!session?.isValid()) {
+      login(null);
+      tell("再度ログインしてください");
+      return;
+    }
+    const form = e.currentTarget;
+    wait(true);
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + session.getAccessToken().getJwtToken(),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(Object.fromEntries(new FormData(form))),
+      });
+      if (!response.ok) throw Error();
+      form.reset();
+      if (url === path) {
+        edit("");
+        paint("ink");
+      }
+      tell("投稿しました。反映まで最大1時間かかります。");
+    } catch {
+      tell(
+        "投稿できませんでした。入力内容を確認し、時間をおいて再度お試しください。",
+      );
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <main>
+      <header>
+        <b>プログラ魅</b>
+        {session ? (
+          <button
+            onClick={() => {
+              sessionStorage.clear();
+              login(null);
+              tell("ログアウトしました");
+            }}
+          >
+            ログアウト
+          </button>
+        ) : (
+          <details>
+            <summary>ログイン・登録</summary>
+            <form onSubmit={auth}>
+              <select
+                aria-label="操作"
+                value={mode}
+                onChange={(e) => choose(e.target.value)}
+              >
+                {["ログイン", "登録", "確認"].map((m) => (
+                  <option key={m}>{m}</option>
+                ))}
+              </select>
+              <input
+                required
+                name="email"
+                type="email"
+                placeholder="メールアドレス"
+              />
+              {mode === "確認" ? (
+                <input
+                  key="confirm"
+                  name="code"
+                  required
+                  placeholder="確認コード"
+                />
+              ) : (
+                <input
+                  key="password"
+                  name="password"
+                  type="password"
+                  required
+                  placeholder="パスワード"
+                />
+              )}
+              <button disabled={busy}>{mode}</button>
+            </form>
+          </details>
+        )}
+      </header>
+      {message && (
+        <aside role="status">
+          {message}
+          <button onClick={() => tell("")}>閉じる</button>
+        </aside>
+      )}
+      <section>
+        <small>OPEN SOURCE　/　CODE GALLERY</small>
+        <h1>コードを、鑑賞する。</h1>
+        <p>オープンソースの一節に宿る、美しい形と発想を集めました。</p>
+      </section>
+      {session && (
+        <details>
+          <summary>＋ 作品を投稿</summary>
+          <form onSubmit={(e) => send(e, path)}>
+            <input required name="title" maxLength={80} placeholder="作品名" />
+            <input
+              required
+              name="source"
+              type="url"
+              pattern="https://.*"
+              maxLength={500}
+              placeholder="出典 https://…"
+            />
+            <input
+              required
+              name="credit"
+              maxLength={200}
+              placeholder="作者と OSS ライセンス"
+            />
+            <textarea
+              required
+              name="note"
+              maxLength={800}
+              placeholder="鑑賞のポイント"
+            />
+            <textarea
+              required
+              name="code"
+              rows={7}
+              maxLength={6000}
+              value={code}
+              onChange={(e) => edit(e.target.value)}
+              placeholder="掲載可能なコードと必要な権利表示"
+            />
+            <label>
+              ハイライト　
+              <select
+                name="theme"
+                value={theme}
+                onChange={(e) => paint(e.target.value)}
+              >
+                <option value="ink">夜空</option>
+                <option value="paper">和紙</option>
+                <option value="forest">深緑</option>
+              </select>
+            </label>
+            <Painting code={code || example.code} theme={theme} />
+            <button disabled={busy}>公開する</button>
+          </form>
+        </details>
+      )}
+      {[...works, example].map((w) => (
+        <article key={w.id}>
+          <Painting {...w} />
+          <div>
+            <small>{w.id ? "COLLECTION" : "常設作品"}</small>
+            <h2>{w.title}</h2>
+            <p>{w.note}</p>
+            <a href={w.source} target="_blank" rel="noreferrer">
+              {w.credit} ↗
+            </a>
+            {w.id && (
+              <Comments
+                url={path + "/" + w.id + "/comments"}
+                member={!!session}
+                send={send}
+              />
+            )}
+          </div>
+        </article>
+      ))}
+    </main>
+  );
+}
