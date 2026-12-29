@@ -11,7 +11,7 @@ ENV_VARS="${SCRIPT_DIR}/env.json"
 TEMPLATE_FILE="${PROJECT_ROOT}/.aws-sam/build/template.yaml"
 
 if [ ! -f "${TEMPLATE_FILE}" ]; then
-  TEMPLATE_FILE="${PROJECT_ROOT}/api/template.yaml"
+  TEMPLATE_FILE="${PROJECT_ROOT}/api/template.local.yaml"
 fi
 
 echo "=== 結合テスト (sam local start-api) の準備 ==="

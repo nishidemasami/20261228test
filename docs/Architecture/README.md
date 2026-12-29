@@ -43,3 +43,5 @@ Lambda は入力規則とデータアクセスを別モジュールに分離す�
 ## 配信の構成管理
 
 ギャラリーの CloudFront、OAC、キャッシュポリシー、S3 読み取りポリシーは terraform/gallery、レビュー資料の CloudFront は terraform/review で管理する。レビュー API のキャッシュは無効。バケット本体と API は引き続き各スタックが管理する。[既存配信の保持と取り込み](../../terraform/README.md) を先に行う。
+
+問い合わせ API の Lambda、呼び出し権限、HTTP API、統合、ルート、ステージ、ドメインの SSM 出力は terraform/api が管理する。DSQL と実行ロールは db スタックから SSM で参照する。api/template.local.yaml はローカル専用。

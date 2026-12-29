@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        root: [gallery, review]
+        root: [api, gallery, review]
     defaults:
       run:
         working-directory: terraform/${{ matrix.root }}
