@@ -127,72 +127,8 @@ Resources:
         BlockPublicPolicy: true
         IgnorePublicAcls: true
         RestrictPublicBuckets: true
-  Access:
-    Type: AWS::CloudFront::OriginAccessControl
-    Properties:
-      OriginAccessControlConfig:
-        Name: !Ref Site
-        OriginAccessControlOriginType: s3
-        SigningBehavior: always
-        SigningProtocol: sigv4
-  ReadPolicy:
-    Type: AWS::S3::BucketPolicy
-    Properties:
-      Bucket: !Ref Site
-      PolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal: {Service: cloudfront.amazonaws.com}
-            Action: s3:GetObject
-            Resource: !Sub '${Site.Arn}/*'
-            Condition:
-              StringEquals:
-                AWS:SourceArn: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}'
-  PublicCache:
-    Type: AWS::CloudFront::CachePolicy
-    Properties:
-      CachePolicyConfig:
-        Name: !Ref Site
-        MinTTL: 1
-        DefaultTTL: 3600
-        MaxTTL: 3600
-        ParametersInCacheKeyAndForwardedToOrigin:
-          CookiesConfig: {CookieBehavior: none}
-          HeadersConfig: {HeaderBehavior: none}
-          QueryStringsConfig: {QueryStringBehavior: none}
-          EnableAcceptEncodingGzip: true
-          EnableAcceptEncodingBrotli: true
-  Distribution:
-    Type: AWS::CloudFront::Distribution
-    Properties:
-      DistributionConfig:
-        Enabled: true
-        DefaultRootObject: index.html
-        Origins:
-          - Id: site
-            DomainName: !GetAtt Site.RegionalDomainName
-            OriginAccessControlId: !Ref Access
-            S3OriginConfig: {OriginAccessIdentity: ''}
-          - Id: api
-            DomainName: !Sub '${Http}.execute-api.${AWS::Region}.amazonaws.com'
-            CustomOriginConfig: {OriginProtocolPolicy: https-only}
-        DefaultCacheBehavior:
-          TargetOriginId: site
-          ViewerProtocolPolicy: redirect-to-https
-          CachePolicyId: !Ref PublicCache
-          Compress: true
-        CacheBehaviors:
-          - PathPattern: '/api/*'
-            TargetOriginId: api
-            ViewerProtocolPolicy: https-only
-            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
-            CachedMethods: [GET, HEAD]
-            CachePolicyId: !Ref PublicCache
-            # AWS managed AllViewerExceptHostHeader forwards Authorization for POST
-            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
 Outputs:
   PoolId: {Value: !Ref Pool}
   ClientId: {Value: !Ref Client}
   Bucket: {Value: !Ref Site}
-  Domain: {Value: !GetAtt Distribution.DomainName}
+  ApiDomain: {Value: !Sub '${Http}.execute-api.${AWS::Region}.amazonaws.com'}
