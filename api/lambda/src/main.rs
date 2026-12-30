@@ -145,7 +145,7 @@ async fn executor() -> Result<(), lambda_runtime::Error> {
 
     // INVOKEフェーズここから
     lambda_executor(|event| {
-    		// TODO: repositoryを作成するのはルート判定後に移動させる。
+        // TODO: repositoryを作成するのはルート判定後に移動させる。
         let repository: Arc<dyn InquiryRepository> =
             Arc::new(SeaOrmInquiryRepository::new(db.clone()));
         handler(repository, event)
