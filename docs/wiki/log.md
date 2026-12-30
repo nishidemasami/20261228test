@@ -8,3 +8,4 @@
 - 2026-12-30 Proposal 002 の承認を記録。IAM 権限調査と文書化を [#14](https://github.com/nishidemasami/20261228test/issues/14) で追跡する。
 - 2026-12-30 Issue #14。AWS Provider 6.75.0 のソースを基に [Terraform IAM 調査案](../Architecture/terraform-iam.md) を作成し、3ルートのモックテスト7件が成功。検証用 AWS 環境の確定、実機検証とレビューは未確認。共有 Workspace の決定記録は参照できた検索範囲では見つからなかった。
 - 2026-12-30 [PR #17](https://github.com/nishidemasami/20261228test/pull/17) のマージ後、Terraform IAM の権限表・ポリシー例・検証手順を検証の基礎資料として承認。AWS 実機検証と証跡のレビューは Issue #14 で追跡する。
+- 2026-12-30 Issue #14。Provider 6.75.0 の Lambda バージョン取得と更新待機を確認し、[権限表](../Architecture/terraform-iam.md) を修正。Terraform 1.13.5 とローカル S3 モックで state・ロックの操作を確認。AWS の認可試験は検証環境の確定待ち。
