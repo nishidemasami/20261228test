@@ -5,6 +5,7 @@
 - [Proposal の運用](Proposal/README.md)
   - [提案テンプレート](Proposal/template.md)
   - [001 費用異常の通知](Proposal/001-cost.md)
+  - [002 Terraform 実行ロールに必要な IAM 権限を文書化する](Proposal/002-terraform-iam.md)
 - [Architecture 基本設計](Architecture/README.md)
 - [wiki 索引](wiki/index.md)
 - [dot の作業規約](../AGENTS.md)
