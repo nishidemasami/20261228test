@@ -53,9 +53,9 @@ PR #20 がマージされた対象コミットから `terraform/backend/template
 
 ### 3.1 コンソール操作
 
-1. 対象アカウント・リージョンで CloudFormation を開き、新規スタックの変更セットを作成する。「テンプレートファイルのアップロード」で上記 YAML を選ぶ。
+1. 対象アカウント・リージョンで CloudFormation を開き、「スタックの作成 → 新しいリソースを使用（標準）」から「テンプレートファイルのアップロード」で上記 YAML を選ぶ。
 2. スタック名を `<service>-<stage>-tfstate`、パラメーター ServiceName と Stage を棚卸しした値に設定する。他環境の既存スタックが選ばれていないことを確認する。
-3. 管理者が承認した実行権限で変更セットを作る。S3 と SSM の追加だけであり、既存アプリケーション資源の変更・削除・置換がないことをレビューする。
+3. 管理者が承認した実行権限を選択し、最終確認画面で「変更セットを作成」を選ぶ（実行せずに中止した場合は `REVIEW_IN_PROGRESS` の空スタックが残るため削除する）。変更セットで S3 と SSM の追加だけであり、既存アプリケーション資源の変更・削除・置換がないことをレビューする。
 4. 承認後に変更セットを実行し、CREATE_COMPLETE を待つ。終了保護（termination protection）を有効化して確認する。
 5. スタックの「リソース」から StateBucket の物理 ID を取得し、SSM の値と一致することを確認する。S3 の「プロパティ」「アクセス許可」で上述の設定、所有者、リージョンを確認する。初めてバージョニングを有効化した場合は AWS の推奨に従って15分待ってから書き込みを開始する。
 
@@ -85,7 +85,7 @@ TLS を強制するバケットポリシー、S3 データイベント監査、�
 
 ### 4.1 共通テンプレート
 
-以下を管理者の安全な作業ディレクトリに `terraform-role.yaml` として保存する。**Workload（4.2〜4.4）の該当ルートの項目を、コメント位置に1つだけ追加する。** 共通部分だけでは Terraform が AWS アプリケーション資源を取得・更新できない。Mode を変更して流用せず、別スタックとして作る。RoleName は指定せず CloudFormation に自動命名させる。OperatorRoleArn は同一アカウントの実 IAM Role ARN とし、管理者が引き受け元の許可と境界も確認する。
+以下を管理者の安全な作業ディレクトリに `terraform-role.yaml` として保存する。**Workload（4.2〜4.4）の該当ルートの項目をコメント位置に1つだけ追加し、あわせて `Root` の `AllowedValues` も差し込んだ対象ルート1値（例: `[api]`）に絞る。** 共通部分だけでは Terraform が AWS アプリケーション資源を取得・更新できない。Mode を変更して流用せず、別スタックとして作る。RoleName は指定せず CloudFormation に自動命名させる。OperatorRoleArn は同一アカウントの実 IAM Role ARN とし、管理者が引き受け元の許可と境界も確認する。
 
 ```yaml
 AWSTemplateFormatVersion: '2010-09-09'
@@ -99,6 +99,7 @@ Parameters:
     AllowedValues: [develop, release]
   Root:
     Type: String
+    # 作業用 YAML では差し込んだ Workload の対象ルート1値（例: [api]）に絞る
     AllowedValues: [api, gallery, review]
   Mode:
     Type: String
@@ -139,21 +140,31 @@ Resources:
                 Resource: !Sub 'arn:${AWS::Partition}:s3:::${StateBucketName}'
                 Condition:
                   StringEquals:
+                    s3:ResourceAccount: !Ref AWS::AccountId
                     s3:prefix:
                       - !Sub '${Stage}/${Root}/terraform.tfstate'
                       - !Sub '${Stage}/${Root}/workspaces/'
               - Effect: Allow
                 Action: s3:GetObject
                 Resource: !Sub 'arn:${AWS::Partition}:s3:::${StateBucketName}/${Stage}/${Root}/terraform.tfstate'
+                Condition:
+                  StringEquals:
+                    s3:ResourceAccount: !Ref AWS::AccountId
               - !If
                 - CanWriteState
                 - Effect: Allow
                   Action: s3:PutObject
                   Resource: !Sub 'arn:${AWS::Partition}:s3:::${StateBucketName}/${Stage}/${Root}/terraform.tfstate'
+                  Condition:
+                    StringEquals:
+                      s3:ResourceAccount: !Ref AWS::AccountId
                 - !Ref AWS::NoValue
               - Effect: Allow
                 Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
                 Resource: !Sub 'arn:${AWS::Partition}:s3:::${StateBucketName}/${Stage}/${Root}/terraform.tfstate.tflock'
+                Condition:
+                  StringEquals:
+                    s3:ResourceAccount: !Ref AWS::AccountId
         # ここに該当ルートの Workload ポリシーを追加
       Tags:
         - Key: Environment
@@ -169,11 +180,11 @@ Outputs:
     Value: !GetAtt TerraformRole.Arn
 ```
 
-テンプレートの Backend は SSE-S3 と PR #20 の設定を想定している。state 本体の DeleteObject、DeleteObjectVersion、別ルートのオブジェクト、SSM の更新は含めない。plan でもロックに書き込みが必要なため、S3 の全面的な読み取り専用ロールではない。また、未作成キーの HEAD が 403 となる可能性を実機で確認する。失敗時は原因と request ID を記録し、無条件の ListBucket や全キー許可へ自動的に拡大しない。別途承認した限定期限の初期化権限等によって検証し、恒常的な権限にする前に [IAM 権限表](terraform-iam.md) をレビューする。
+テンプレートの Backend は SSE-S3 と PR #20 の設定を想定し、S3 アクセスは `s3:ResourceAccount` で同一アカウント所有のバケットに限定している。state 本体の DeleteObject、DeleteObjectVersion、別ルートのオブジェクト、SSM の更新は含めない。plan でもロックに書き込みが必要なため、S3 の全面的な読み取り専用ロールではない。また、未作成キーの HEAD が 403 となる可能性を実機で確認する。失敗時は原因と request ID を記録し、無条件の ListBucket や全キー許可へ自動的に拡大しない。別途承認した限定期限の初期化権限等によって検証し、恒常的な権限にする前に [IAM 権限表](terraform-iam.md) をレビューする。
 
 ### 4.2 api 用 Workload ポリシー
 
-商用 AWS パーティション・既存 ID の更新を想定した差し込み例。以下の `<...>` は棚卸しした実 ARN にすべて置換する。HTTP API の管理 ARN は execute-api ARN ではなくアカウント欄が空の API Gateway 管理 ARN。ステージ名は $default、タグ管理 ARN は認可規約に従い対象 API / ステージ ARN を URL エンコードして指定する。作成・削除・置換の権限は通常ロールに入れない。lambda:AddPermission は必要な場合のみ残し、Principal を固定し、SourceArn を plan で確認する。タグ操作も採用する場合だけ残す。
+商用 AWS パーティション・既存 ID の更新を想定した差し込み例。以下の `<...>` は棚卸しした実 ARN にすべて置換する。HTTP API の管理 ARN は execute-api ARN ではなくアカウント欄が空の API Gateway 管理 ARN。ステージ名は $default、タグ管理 ARN は認可規約に従い対象 API / ステージ ARN を URL エンコードして指定する。SSM ARN は `parameter/` の後ろに名前の先頭スラッシュを重ねない（例: `arn:aws:ssm:<region>:<account>:parameter/<stage>/...`）。作成・削除・置換の権限は通常ロールに入れない。lambda:AddPermission は必要な場合のみ残し、Principal を固定し、SourceArn を plan で確認する。タグ操作も採用する場合だけ残す。
 
 ```yaml
         - PolicyName: Workload
@@ -340,10 +351,10 @@ ARN には実際に Terraform が参照する SSM パスを指定する。SSM AR
 
 ### 4.5 コンソール操作（ルート・Mode ごとに実施）
 
-1. 共通テンプレートに該当ルートの Workload を追加し、全ての `<...>` を承認済み ARN に置換する。Root と差し込んだ Workload が一致すること、plan / migrate の条件分岐では更新権限が消えること、StateBucketName が SSM と一致することを別担当者と確認する。
-2. CloudFormation の新規スタック用変更セットを作る。スタック名を `<service>-<stage>-terraform-<root>-<mode>` とし、作業用 YAML をアップロードする。
+1. 共通テンプレートに該当ルートの Workload を追加し、`Root` の `AllowedValues` をその対象ルート1値に絞り、全ての `<...>` を承認済み ARN に置換する。Root と差し込んだ Workload が一致すること、plan / migrate の条件分岐では更新権限が消えること、StateBucketName が SSM と一致することを別担当者と確認する。
+2. CloudFormation で「スタックの作成 → 新しいリソースを使用（標準）」を開き、作業用 YAML をアップロードし、スタック名を `<service>-<stage>-terraform-<root>-<mode>` とする。
 3. ServiceName、Stage、Root、Mode、StateBucketName、OperatorRoleArn を入力する。誤った組み合わせや既存ロールを選択しない。IAM Access Analyzer 等で展開後の権限候補を確認し、既存 SCP や permissions boundary との整合を管理者が確認する。
-4. RoleName を明示していないので IAM リソース作成への同意（CAPABILITY_IAM）を確認する。変更セットには当該 IAM Role の追加のみが含まれることを確認し、承認後に実行する。CREATE_COMPLETE 後に終了保護を有効にする。
+4. RoleName を明示していないので IAM リソース作成への同意（CAPABILITY_IAM）を確認し、最終確認画面で「変更セットを作成」を選ぶ（実行せず中止した場合は `REVIEW_IN_PROGRESS` の空スタックを削除する）。変更セットには当該 IAM Role の追加のみが含まれることを確認し、承認後に実行する。CREATE_COMPLETE 後に終了保護を有効にする。
 5. 「出力」の TerraformRoleArn を記録し、IAM の信頼関係・インラインポリシー Backend / Workload・有効権限を確認する。
 6. 引き受け元 IAM Role に対する `sts:AssumeRole` の許可も必要。管理者が引き受け元の既存管理経路で対象 TerraformRoleArn だけを許可する（既存許可を上書きしない）。信頼先・引き受け元双方の認可を検証する。plan 実行者に apply や migrate の引き受け許可を自動的に与えない。
 7. api / gallery / review × plan / apply の6組を環境ごとに作成する。migrate は必要なルートに対して期間限定で作る。CloudFormation で作成する IAM Role に管理者権限や CloudFormation 実行権限を追加しない。
@@ -357,15 +368,21 @@ GitHub Actions は現在 AWS に接続しない。将来 OIDC を採用すると
 PR #20 のマージ後、リポジトリ直下で以下の例を用いる。変数は事前承認値を設定し、AWS_REGION は S3 と SSM の実リージョンに合わせる。
 
 ```bash
-# AWS_REGION、TF_VAR_stage、TF_VAR_service_name を事前設定
+# api / review の例: AWS_REGION、TF_VAR_stage、TF_VAR_service_name を事前設定
 aws sts get-caller-identity
 terraform version
 terraform/backend/init.sh "$TF_VAR_stage" "$TF_VAR_service_name" api
 terraform -chdir=terraform/api workspace show
 terraform -chdir=terraform/api state list
+
+# gallery の例: gallery には stage / service_name 変数がないため TF_VAR_stage / TF_VAR_service_name は設定せず、
+# 引数で環境・サービス名を渡し、TF_VAR_bucket と TF_VAR_api_domain を別途照合する
+terraform/backend/init.sh "$STAGE" "$SERVICE_NAME" gallery
+terraform -chdir=terraform/gallery workspace show
+terraform -chdir=terraform/gallery state list
 ```
 
-最初に実行者の account と assumed-role ARN が対象の role と一致すること、取得した SSM バケット名・キー・リージョン・ロック設定が承認値と一致することを確認する。gallery / review も、それぞれの実行ロールに切り替えて同じ手順を繰り返す。初期化だけで state 本体が作られるとは限らない。
+最初に実行者の account と assumed-role ARN が対象の role と一致すること、取得した SSM バケット名・キー・リージョン・ロック設定が承認値と一致することを確認する。review や gallery もそれぞれの実行ロールに切り替えて実行し、`gallery` では対象環境のバケット名・API ドメイン（`TF_VAR_bucket`・`TF_VAR_api_domain`）も照合する。初期化だけで state 本体が作られるとは限らない。
 
 既存 state を使う場合は変更凍結、暗号化バックアップ、移行先の空き、移行元・移行先のアクセス権を確定し、[Terraform の移行手順](../../terraform/README.md) に進む。既存 AWS リソースを取り込む前に旧スタックの Retain を適用・照合し、差分ゼロなどの切替条件に従う。空の state を見てそのまま apply しない。新規環境の資源作成には生成 ID を限定できない操作があるため、検証環境・期限付きの作成ロールを別承認して、作成後は実 ARN に縮小する。上記既存 ID 用テンプレートで新規アプリケーション資源の一括作成はできない。
 

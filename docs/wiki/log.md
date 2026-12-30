@@ -1,6 +1,5 @@
 # 操作ログ
 
-- 2026-12-31 Issue #14 に関連して [管理者の CloudFormation 初期構築手順案](../Architecture/terraform-bootstrap.md) を作成。未マージの PR #20 にある S3 backend と整合するよう、state 基盤とルート・用途別 IAM ロールを分離。文書内の YAML 例は組み合わせ別に構造と権限条件をローカルで確認。AWS 適用・認可検証は未実施。共有 Workspace は参照できた検索範囲で関連資料なし。
 - 初期構築時に依頼内容から要件・基本設計・提案を作成。対象リポジトリの Issue 検索結果は0件。共有 Workspace の決定記録は未確認。STG の稼働確認は未実施。
 - 2026-12-29 CloudFront 2系統の定義を Terraform 化。モックで配信設定を確認。AWS への適用は未実施。
 - 2026-12-29 Rust API のデプロイ定義を Terraform に移行し、SAM はローカル用に分離。AWS への適用は未実施。
@@ -10,3 +9,4 @@
 - 2026-12-30 Issue #14。AWS Provider 6.75.0 のソースを基に [Terraform IAM 調査案](../Architecture/terraform-iam.md) を作成し、3ルートのモックテスト7件が成功。検証用 AWS 環境の確定、実機検証とレビューは未確認。共有 Workspace の決定記録は参照できた検索範囲では見つからなかった。
 - 2026-12-30 [PR #17](https://github.com/nishidemasami/20261228test/pull/17) のマージ後、Terraform IAM の権限表・ポリシー例・検証手順を検証の基礎資料として承認。AWS 実機検証と証跡のレビューは Issue #14 で追跡する。
 - 2026-12-30 Issue #14。Provider 6.75.0 の Lambda バージョン取得と更新待機を確認し、[権限表](../Architecture/terraform-iam.md) を修正。Terraform 1.13.5 とローカル S3 モックで state・ロックの操作を確認。AWS の認可試験は検証環境の確定待ち。
+- 2026-12-31 Issue #14 に関連して [管理者の CloudFormation 初期構築手順案](../Architecture/terraform-bootstrap.md) を作成し、[PR #21](https://github.com/nishidemasami/20261228test/pull/21) レビュー指摘を反映。未マージの PR #20 にある S3 backend と整合するよう、state 基盤とルート・用途別 IAM ロールを分離し、Backend S3 の `s3:ResourceAccount` 条件、`Root` 絞り込み手順、`gallery` 初期化時の変数扱い、新規変更セットの `REVIEW_IN_PROGRESS` 扱いを追記。文書内の YAML 例は 3 ルート × 3 用途（9 通り）の構造と権限条件をローカルで確認。AWS 適用・認可検証は未実施。共有 Workspace の決定記録は未確認。
