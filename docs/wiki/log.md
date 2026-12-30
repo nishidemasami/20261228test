@@ -7,3 +7,4 @@
 - 2026-12-30 PR #12 追加レビュー・修正。`aws_lambda_function` の import 時に `filename` / `source_code_hash` が復元されない制約と SAM 自動付与タグ（`lambda:createdBy` / `httpapi:createdBy`）および既存 CloudFront の `OriginSSLProtocols`・共通タグの引き継ぎに対応。`cors_origin` の入力検証を厳密化し、ローカル SAM テンプレート・結合テストスクリプト・CI/CD およびレビュー規約の不整合を修正。
 - 2026-12-30 Proposal 002 の承認を記録。IAM 権限調査と文書化を [#14](https://github.com/nishidemasami/20261228test/issues/14) で追跡する。
 - 2026-12-30 Issue #14。AWS Provider 6.75.0 のソースを基に [Terraform IAM 調査案](../Architecture/terraform-iam.md) を作成し、3ルートのモックテスト7件が成功。検証用 AWS 環境の確定、実機検証とレビューは未確認。共有 Workspace の決定記録は参照できた検索範囲では見つからなかった。
+- 2026-12-30 [PR #17](https://github.com/nishidemasami/20261228test/pull/17) のマージ後、Terraform IAM の権限表・ポリシー例・検証手順を検証の基礎資料として承認。AWS 実機検証と証跡のレビューは Issue #14 で追跡する。

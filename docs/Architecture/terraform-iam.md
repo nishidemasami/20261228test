@@ -1,7 +1,9 @@
 # Terraform 実行ロールの IAM 権限
 
 [Issue #14](https://github.com/nishidemasami/20261228test/issues/14) / [Proposal 002](../Proposal/002-terraform-iam.md)
-状態はレビュー前の調査案。以下の権限は固定版 Provider のソースと認可資料から得た候補。AWS での要否と境界は検証待ち。
+調査資料として承認済み。以下の権限は固定版 Provider のソースと認可資料から得た候補で、AWS での要否と境界は検証待ち。
+
+[PR #17](https://github.com/nishidemasami/20261228test/pull/17) のマージ後の承認は、3ルートの権限表、ポリシー例、検証手順を実機検証の基礎資料として採用する判断を指す。検証用 AWS 環境と引き受け元の確定、実機結果のレビュー、本番ロールの作成・適用は、それぞれ別途判断する。
 
 ## 環境と実行主体
 
