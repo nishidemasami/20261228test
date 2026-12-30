@@ -33,8 +33,8 @@ ARN 中の `<account>`、`<region>`、`<api-id>` などは環境ごとの実値�
 
 |操作・用途|IAM Action|Resource|Condition・根拠|
 |---|---|---|---|
-|読み取り。Lambda 本体・設定・タグ・呼び出し許可| `lambda:GetFunction`, `lambda:ListTags`, `lambda:GetPolicy`, `lambda:GetFunctionCodeSigningConfig` | `arn:aws:lambda:<region>:<account>:function:<name>` | —。ZIP の署名設定取得は Provider が対応リージョンで実施。関数の取得にはコード取得用 URL が含まれる|
-|作成・更新。ZIP 配備と設定変更・待機| `lambda:CreateFunction`, `lambda:UpdateFunctionCode`, `lambda:UpdateFunctionConfiguration`, `lambda:GetFunctionConfiguration` | 同じ関数 ARN | —。既存環境の通常ロールから `CreateFunction` は外す。コードの保管先はローカル ZIP|
+|読み取り。Lambda 本体・最新バージョン・設定・タグ・呼び出し許可| `lambda:GetFunction`, `lambda:ListVersionsByFunction`, `lambda:ListTags`, `lambda:GetPolicy`, `lambda:GetFunctionCodeSigningConfig` | `arn:aws:lambda:<region>:<account>:function:<name>` | —。ZIP の署名設定取得は Provider が対応リージョンで実施。関数の取得にはコード取得用 URL が含まれる|
+|作成・更新。ZIP 配備と設定変更・待機| `lambda:CreateFunction`, `lambda:UpdateFunctionCode`, `lambda:UpdateFunctionConfiguration` | 同じ関数 ARN | —。既存環境の通常ロールから `CreateFunction` は外す。コードの保管先はローカル ZIP|
 |タグの設定・削除| `lambda:TagResource`, `lambda:UntagResource` | 同じ関数 ARN | タグ変更時のみ。作成時タグには TagResource も候補|
 |API Gateway のサービスプリンシパルを許可| `lambda:AddPermission` | 同じ関数 ARN | `StringEquals` の `lambda:Principal = apigateway.amazonaws.com`。呼び出し元 API は Lambda リソースポリシーの SourceArn で制限する|
 |既存実行ロールの受け渡し| `iam:PassRole` | `arn:aws:iam::<account>:role/<path-and-lambda-role>` | `iam:PassedToService = lambda.amazonaws.com`。DB スタックの SSM 値と正確に照合|
@@ -46,6 +46,8 @@ ARN 中の `<account>`、`<region>`、`<api-id>` などは環境ごとの実値�
 |ドメイン出力の取得とタグ取得| `ssm:GetParameter`, `ssm:ListTagsForResource` | 同じ形式で `<stage>/<service>/api/ApiGatewayDomain` の1件 | —。管理対象の値・タグを読む|
 |ドメイン出力のメタデータ| `ssm:DescribeParameters` | `*` | `aws:RequestedRegion = <region>`。ARN 絞り込み非対応。Provider の名前フィルターは IAM の境界にならず、同一リージョンの他パラメーターのメタデータを列挙できる|
 |ドメイン出力の作成・更新とタグ変更| `ssm:PutParameter`, `ssm:AddTagsToResource`, `ssm:RemoveTagsFromResource` | ドメイン出力の ARN 1件 | —。タグ付き作成・タグ変更に応じて付与|
+
+関数名だけで既存 Lambda を読み取ると、Provider は [最新バージョンの取得](https://github.com/hashicorp/terraform-provider-aws/blob/v6.75.0/internal/service/lambda/function.go#L2205) で [ListVersionsByFunction](https://github.com/hashicorp/terraform-provider-aws/blob/v6.75.0/internal/service/lambda/function.go#L1350) を呼ぶ。読み取りロールでも対象関数への許可を確認する。通常の更新待機は GetFunction を使う。将来 `publish = true` を設定する場合は、[バージョン発行と待機](https://github.com/hashicorp/terraform-provider-aws/blob/v6.75.0/internal/service/lambda/function.go#L1130) の `lambda:PublishVersion` と `lambda:GetFunctionConfiguration` を再評価する。
 
 根拠は [api の定義](../../terraform/api/main.tf)、Provider の [Lambda function](https://github.com/hashicorp/terraform-provider-aws/blob/v6.75.0/internal/service/lambda/function.go)・[permission](https://github.com/hashicorp/terraform-provider-aws/blob/v6.75.0/internal/service/lambda/permission.go)・[API Gateway v2](https://github.com/hashicorp/terraform-provider-aws/tree/v6.75.0/internal/service/apigatewayv2)・[SSM parameter](https://github.com/hashicorp/terraform-provider-aws/blob/v6.75.0/internal/service/ssm/parameter.go)。認可は [Lambda](https://docs.aws.amazon.com/service-authorization/latest/reference/list_awslambda.html)、[API Gateway Management](https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonapigatewaymanagement.html)、[Systems Manager](https://docs.aws.amazon.com/service-authorization/latest/reference/list_awssystemsmanager.html)、[PassRole](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_passrole.html) を参照。
 
@@ -79,7 +81,7 @@ ARN 中の `<account>`、`<region>`、`<api-id>` などは環境ごとの実値�
 |gallery・review の成果物配信ジョブ| `s3:ListBucket`、対象オブジェクトへの `s3:PutObject`。sync の比較・削除設定に応じて `s3:GetObject`、`s3:DeleteObject` | ルート別の配信バケットと配備先キーまたは prefix | 一覧の `s3:prefix` を使う場合は sync 時の指定に合わせる。削除は採用時のみ。review へは必要な出力だけを渡し、state は共有しない|
 |配信ジョブ。キャッシュ無効化| `cloudfront:CreateInvalidation`、待機時のみ `cloudfront:GetInvalidation` | 配信対象の Distribution ARN | —。ジョブで無効化する場合のみ|
 
-S3 backend は [Terraform S3 backend の権限](https://developer.hashicorp.com/terraform/language/backend/s3#permissions-required) を参照。実行主体は backend と Provider の両方で接続先を照合する。別ロールを引き受ける構成では両方の引き受け元と権限を個別に検証する。SSE-S3 を採用する場合は KMS 権限が不要。DynamoDB ロックはこの構成案の対象外。SecureString を入力に採用する場合はデータソースの復号動作と対象キーの `kms:Decrypt` を別途検証する。
+S3 backend は [Terraform S3 backend の権限](https://developer.hashicorp.com/terraform/language/backend/s3#permissions-required) を参照。実行主体は backend と Provider の両方で接続先を照合する。別ロールを引き受ける構成では両方の引き受け元と権限を個別に検証する。SSE-S3 を採用する場合は KMS 権限が不要。DynamoDB ロックはこの構成案の対象外。api と review は SSM の `insecure_value` を参照する。Provider 6.75.0 は SecureString の場合にこの属性を空にするため、既存パラメーターの型が String であることを確認する。SecureString に切り替える場合は参照属性、機密値の伝播、対象キーの `kms:Decrypt` を再評価する。
 
 ## ポリシー例
 
@@ -196,6 +198,21 @@ Terraform 実行ロールの信頼ポリシー例。実際の担当者用フェ�
 2026-12-30 に実装調査対象 `b9ebfb9be4b62b3a8328b3f6665123254245ae3902244c47ba1f398658291a54` を確認。3ルートとも lockfile は AWS Provider 6.75.0。Terraform 1.13.5 の fmt、backend 無効の init、validate、モックテストで api 3件、gallery 2件、review 2件が成功した。[検証コマンド](../../terraform/README.md#aws-に接続しない検証)
 
 固定版の公開 Provider ソースを取得して確認した。AWS 公式認可リファレンスの直接取得は HTTP 403 のため、リソース型・条件の静的照合には [Policy Sentry の公開認可データ](https://github.com/salesforce/policy_sentry/blob/master/policy_sentry/shared/data/iam-definition.json) を使用した。実機の AWS 権限確認、担当レビュー、証跡保管先の確定は未実施。
+
+### S3 backend のローカル確認
+
+Terraform 1.13.5 で上記の review 用キーと default workspace を使用し、ローカルの S3 モックに対する HTTP リクエストを記録した。検証用の最小構成は固定値の output だけを持ち、初回 apply で state を作成した。全操作で [workspace 一覧の取得](https://github.com/hashicorp/terraform/blob/v1.13.5/internal/backend/remote-state/s3/backend_state.go#L44) に使われた Prefix は `develop/review/workspaces/` だった。末尾のスラッシュもポリシー例と一致する。
+
+|操作|state 本体|ロックファイル|
+|---|---|---|
+|空の backend で init|HEAD|操作なし|
+|初回 apply|HEAD、PUT|PUT、GET、DELETE|
+|既存 state で plan と plan -refresh-only|HEAD、GET|PUT、GET、DELETE|
+|output|HEAD、GET|操作なし|
+
+モックは未作成キーに 404 を返す設定。実機では ListBucket の制限によって未作成キーの HEAD が 403 になる可能性がある。初期化時と既存 state の参照時を個別に試験し、IAM の許可・拒否と暗号化の動作を記録する。
+
+### AWS 実機検証
 
 |確認項目|検証方法と合格条件|結果|
 |---|---|---|
