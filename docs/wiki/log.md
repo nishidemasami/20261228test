@@ -5,3 +5,4 @@
 - 2026-12-29 Rust API のデプロイ定義を Terraform に移行し、SAM はローカル用に分離。AWS への適用は未実施。
 - PR #12 レビュー対応。配信と問い合わせ API を独立した state で管理し、既存 ID と転送先を維持したまま管理を移すため、空の OAC 説明を明示し SSM パスの個別指定を追加。import だけでは出力が保存されないため、差分ゼロと refresh-only 後の出力照合を切替条件にした。レビュー配信ジョブには Referer を含む state を渡さず必要な出力のみ共有する。
 - 2026-12-30 PR #12 追加レビュー・修正。`aws_lambda_function` の import 時に `filename` / `source_code_hash` が復元されない制約と SAM 自動付与タグ（`lambda:createdBy` / `httpapi:createdBy`）および既存 CloudFront の `OriginSSLProtocols`・共通タグの引き継ぎに対応。`cors_origin` の入力検証を厳密化し、ローカル SAM テンプレート・結合テストスクリプト・CI/CD およびレビュー規約の不整合を修正。
+- 2026-12-30 Proposal 002 の承認を記録。IAM 権限調査と文書化を [#14](https://github.com/nishidemasami/20261228test/issues/14) で追跡する。

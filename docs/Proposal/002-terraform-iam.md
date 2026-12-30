@@ -1,5 +1,5 @@
 ---
-Status: draft
+Status: aprove
 ---
 # 002 Terraform 実行ロールに必要な IAM 権限を文書化する
 
@@ -30,7 +30,7 @@ AWS Provider の固定版と対象コミットを記録し、各リソース・�
 - [PR #12](https://github.com/nishidemasami/20261228test/pull/12) と [Terraform の移行手順](../../terraform/README.md) を調査の起点とする。
 - [基本設計](../Architecture/README.md) と [Terraform CI](../../.github/workflows/terraform.yaml) を参照する。
 - 2026-12-30 時点で GitHub の `Terraform IAM` 検索に該当する Issue は見つからなかった。共有 Workspace の決定記録は未確認。
-- 判断者・実施担当・期限は未定。検証用 AWS 環境、backend の構成、ロールの引き受け元を実施前に確定する。
+- 実施タスクは [#14](https://github.com/nishidemasami/20261228test/issues/14) で追跡する。担当と期限は未定。検証用 AWS 環境、backend の構成、ロールの引き受け元を実施前に確定する。
 
 ## 完了条件と証跡
 
@@ -44,3 +44,4 @@ AWS Provider の固定版と対象コミットを記録し、各リソース・�
 |日付|判断者|理由|Status|
 |---|---|---|---|
 |2026-12-30|未定|Terraform 移行後の権限を確定し、配備と移行に必要な権限を検証するため起案|draft|
+|2026-12-30|nishidemasami|権限調査と資料作成を承認。実施タスクを [#14](https://github.com/nishidemasami/20261228test/issues/14) に登録|aprove|
