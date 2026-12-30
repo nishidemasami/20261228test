@@ -10,7 +10,7 @@ run "gallery" {
     error_message = "API writes require HTTPS and must not be cached."
   }
   assert {
-    condition     = aws_cloudfront_cache_policy.public.max_ttl == 3600 && aws_cloudfront_origin_access_control.site.signing_behavior == "always"
+    condition     = aws_cloudfront_cache_policy.public.max_ttl == 3600 && aws_cloudfront_origin_access_control.site.signing_behavior == "always" && aws_cloudfront_origin_access_control.site.description == ""
     error_message = "Check the TTL and S3 signing."
   }
 }

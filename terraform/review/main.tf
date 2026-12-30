@@ -15,9 +15,28 @@ variable "secret_referer" {
     error_message = "A nonempty origin header is required."
   }
 }
+variable "ssm_paths" {
+  description = "Existing review stack parameter names. Omitted paths follow stage and service_name."
+  type = object({
+    ReviewWebsiteURL = optional(string)
+    ReviewBucketName = optional(string)
+    ApiGatewayDomain = optional(string)
+  })
+  default  = {}
+  nullable = false
+  validation {
+    condition     = alltrue([for path in values(var.ssm_paths) : path == null || can(regex("^/[a-zA-Z0-9_./-]+$", path))])
+    error_message = "Use absolute SSM parameter paths."
+  }
+}
+
 data "aws_ssm_parameter" "origin" {
-  for_each = toset(["retained/ReviewWebsiteURL", "retained/ReviewBucketName", "api/ApiGatewayDomain"])
-  name     = "/${var.stage}/${var.service_name}/${each.key}"
+  for_each = {
+    "retained/ReviewWebsiteURL" = var.ssm_paths.ReviewWebsiteURL
+    "retained/ReviewBucketName" = var.ssm_paths.ReviewBucketName
+    "api/ApiGatewayDomain"      = var.ssm_paths.ApiGatewayDomain
+  }
+  name = coalesce(each.value, "/${var.stage}/${var.service_name}/${each.key}")
 }
 resource "aws_cloudfront_distribution" "review" {
   enabled             = true

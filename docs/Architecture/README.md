@@ -1,6 +1,6 @@
 # プログラ魅 基本設計
 
-[要件](../raw/プログラ魅.md) ｜ [AWS 定義](../../template.yaml) ｜ [運用候補](../Proposal/001-cost.md)
+[要件](../raw/プログラ魅.md) ｜ [Terraform（配信・問い合わせ API）](../../terraform/README.md) ｜ [ギャラリー残存スタック](../../template.yaml) ｜ [DB](../../db/template.yaml) ｜ [バケット](../../retained/template.yaml) ｜ [運用候補](../Proposal/001-cost.md)
 
 ## 構成
 
