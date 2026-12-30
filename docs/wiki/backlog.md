@@ -5,7 +5,7 @@
 |STG の初回構築|登録制限、閲覧、投稿、キャッシュ、スロットリングの運用確認を記録|配備先 AWS と許可対象|
 |費用監視|[001](../Proposal/001-cost.md) の判断を記録|予算・通知先|
 |過去作品の閲覧|30件を超える場合の導線を決定|ページング方針|
-|Terraform 実行ロールの IAM 権限|[承認済みの調査資料](../Architecture/terraform-iam.md) に沿って実機検証し、証跡とレビュー結果を記録（[#14](https://github.com/nishidemasami/20261228test/issues/14)）|検証用 AWS アカウント・リージョン、backend、引き受け元、担当者、証跡保管先が未確定|
+|Terraform 実行ロールの IAM 権限|[承認済みの調査資料](../Architecture/terraform-iam.md) に沿って実機検証し、証跡とレビュー結果を記録（[#14](https://github.com/nishidemasami/20261228test/issues/14)）|検証用 AWS アカウント・リージョン、state バケットの実名と SSM 登録、引き受け元、担当者、証跡保管先が未確定|
 
 担当・期限は未定。
 
