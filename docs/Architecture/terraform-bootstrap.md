@@ -9,7 +9,7 @@ Status: draft
 
 Terraform の実行に先立ち、AWS 基盤管理者が CloudFormation で state 格納基盤と IAM 実行ロール・権限ポリシーを手動構築する。ここでいう手動構築は、承認済みテンプレートを管理者がコンソールから適用することであり、S3 や IAM の各画面で個別にリソースを作ることではない。Terraform 自身や通常の CI には基盤の作成・変更・削除権限を与えない。
 
-本手順は **検証用の手順案**。IAM 権限の候補は承認済み調査資料に基づくが、AWS 実機での認可確認は未完了である。PR #20 の S3 backend、バケット用テンプレート、初期化スクリプトの採用・マージを実行の前提とする。未マージの状態では main にそのファイルは存在しない。本書は PR #20 の実装を重複して追加しない。本番適用、新規アプリケーション資源の作成、削除・置換、GitHub OIDC の有効化は別途承認する。
+本手順は **検証用の手順案**。IAM 権限の候補は承認済み調査資料に基づくが、AWS 実機での認可確認は未完了である。[PR #20](https://github.com/nishidemasami/20261228test/pull/20) で追加された S3 backend、[バケット用テンプレート](../../terraform/backend/template.yaml)、[初期化スクリプト](../../terraform/backend/init.sh) を使用する。本番適用、新規アプリケーション資源の作成、削除・置換、GitHub OIDC の有効化は別途承認する。
 
 | 構築対象 | 管理単位 | 作成・更新主体 |
 |---|---|---|
@@ -41,7 +41,7 @@ CLI を併用する場合は AWS CLI v2 と Terraform 1.13.5（backend 対応は
 
 ## 3. state 用バケットの作成
 
-PR #20 がマージされた対象コミットから `terraform/backend/template.yaml` を取得する。このテンプレートを使う（別のバケット作成テンプレートを重ねて適用しない）。現時点の定義は以下の構成。
+対象コミットから [terraform/backend/template.yaml](../../terraform/backend/template.yaml) を取得する。このテンプレートを使う（別のバケット作成テンプレートを重ねて適用しない）。現時点の定義は以下の構成。
 
 - 論理 ID: StateBucket、物理名は CloudFormation の自動生成
 - SSE-S3（AES256）、バージョニング、パブリックアクセスブロック4項目、BucketOwnerEnforced
@@ -59,7 +59,7 @@ PR #20 がマージされた対象コミットから `terraform/backend/template
 4. 承認後に変更セットを実行し、CREATE_COMPLETE を待つ。終了保護（termination protection）を有効化して確認する。
 5. スタックの「リソース」から StateBucket の物理 ID を取得し、SSM の値と一致することを確認する。S3 の「プロパティ」「アクセス許可」で上述の設定、所有者、リージョンを確認する。初めてバージョニングを有効化した場合は AWS の推奨に従って15分待ってから書き込みを開始する。
 
-TLS を強制するバケットポリシー、S3 データイベント監査、追加の組織ポリシーが必要なら管理者が別途レビューし、CloudFormation 管理に反映する。PR #20 のテンプレートのみでそれらが設定済みとはみなさない。SSE-KMS に変更する場合はキーとキーポリシー、backend 設定、権限を別途設計・検証する。
+TLS を強制するバケットポリシー、S3 データイベント監査、追加の組織ポリシーが必要なら管理者が別途レビューし、CloudFormation 管理に反映する。[terraform/backend/template.yaml](../../terraform/backend/template.yaml) のみでそれらが設定済みとはみなさない。SSE-KMS に変更する場合はキーとキーポリシー、backend 設定、権限を別途設計・検証する。
 
 ### 3.2 state とロックのキー
 
@@ -180,7 +180,7 @@ Outputs:
     Value: !GetAtt TerraformRole.Arn
 ```
 
-テンプレートの Backend は SSE-S3 と PR #20 の設定を想定し、S3 アクセスは `s3:ResourceAccount` で同一アカウント所有のバケットに限定している。state 本体の DeleteObject、DeleteObjectVersion、別ルートのオブジェクト、SSM の更新は含めない。plan でもロックに書き込みが必要なため、S3 の全面的な読み取り専用ロールではない。また、未作成キーの HEAD が 403 となる可能性を実機で確認する。失敗時は原因と request ID を記録し、無条件の ListBucket や全キー許可へ自動的に拡大しない。別途承認した限定期限の初期化権限等によって検証し、恒常的な権限にする前に [IAM 権限表](terraform-iam.md) をレビューする。
+テンプレートの Backend は SSE-S3 と [S3 backend 設定](../../terraform/README.md#s3-backend-の初期化)（[PR #20](https://github.com/nishidemasami/20261228test/pull/20)）を想定し、S3 アクセスは `s3:ResourceAccount` で同一アカウント所有のバケットに限定している。state 本体の DeleteObject、DeleteObjectVersion、別ルートのオブジェクト、SSM の更新は含めない。plan でもロックに書き込みが必要なため、S3 の全面的な読み取り専用ロールではない。また、未作成キーの HEAD が 403 となる可能性を実機で確認する。失敗時は原因と request ID を記録し、無条件の ListBucket や全キー許可へ自動的に拡大しない。別途承認した限定期限の初期化権限等によって検証し、恒常的な権限にする前に [IAM 権限表](terraform-iam.md) をレビューする。
 
 ### 4.2 api 用 Workload ポリシー
 
@@ -365,7 +365,7 @@ GitHub Actions は現在 AWS に接続しない。将来 OIDC を採用すると
 
 管理者ではなく、承認済み Terraform 実行ロールの一時認証で実行する。CLI のフェデレーションプロファイル等で認証し、AWS CLI と Terraform backend / provider の認証元が同じであることを確認する。対象環境・サービスごとに作業ディレクトリを分離し、古い .terraform の接続情報を使い回さない。環境変数やプロファイルに別アカウントの認証が残っていないことを確認する。
 
-PR #20 のマージ後、リポジトリ直下で以下の例を用いる。変数は事前承認値を設定し、AWS_REGION は S3 と SSM の実リージョンに合わせる。
+リポジトリ直下で [初期化スクリプト](../../terraform/backend/init.sh) を用いて以下の例を実行する。変数は事前承認値を設定し、AWS_REGION は S3 と SSM の実リージョンに合わせる。
 
 ```bash
 # api / review の例: AWS_REGION、TF_VAR_stage、TF_VAR_service_name を事前設定

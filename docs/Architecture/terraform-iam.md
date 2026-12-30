@@ -9,12 +9,12 @@
 
 |環境|対象アカウント・リージョン|backend と引き受け元|
 |---|---|---|
-|検証|既存環境から分離した AWS アカウントを候補とする。アカウント・リージョン・破棄可能な既存リソースは未確定|暗号化・バージョニング付き S3、ネイティブロック、担当者のフェデレーション元を候補とする。バケット、キー、引き受け元 ARN、担当・期限は未定|
+|検証|既存環境から分離した AWS アカウントを候補とする。アカウント・リージョン・破棄可能な既存リソースは未確定|SSE-S3・バージョニング付き S3 とネイティブロック。バケットの実名、引き受け元 ARN、担当・期限は未定|
 |develop|既存環境のアカウント・実 ARN を棚卸ししてから導入を判断|ルート別 state とロール。検証用の認証経路と分離|
 |release|環境固有の ID・ARN・SSM パスを使う。専用アカウントを推奨|環境専用 state とロール。ロールの作成・適用は別途判断|
 
 - 各環境で api、gallery、review ごとに AWS リソースの読み取りロールと配備ロールを分離する。新規作成用権限は検証アカウントで期限付きとし、生成 ID の取得後に実 ARN に切り替える。通常の配備は既存 ID に限定する。
-- 現行 CI は AWS に接続しない。backend ブロックは各ルートに未定義。実行前に対象アカウントと引き受け元、リージョン、バケットとキー、ロック方式、鍵、対象外の比較用リソースを AWS 管理担当と合意する。
+- 現行 CI は AWS に接続しない。各ルートの [S3 backend](../../terraform/README.md#s3-backend-の初期化) は環境・サービス別のバケット内にルート別のキーを持つ。実行前に対象アカウントと引き受け元、リージョン、バケットとキー、ロック方式、鍵、対象外の比較用リソースを AWS 管理担当と合意する。
 - review の `ssm_paths` に旧環境のパスが残る場合、その参照は環境分離の例外になる。厳格な環境分離には環境内への参照先の移行が必要。互換性のために例外を承認する場合は対象 ARN・有効期限・理由を記録し、拒否試験で使う別環境のパラメーターと区別する。
 
 |操作|AWS リソースの権限|S3 backend の権限|
@@ -70,6 +70,7 @@ ARN 中の `<account>`、`<region>`、`<api-id>` などは環境ごとの実値�
 
 |主体・用途|Action|Resource|Condition・根拠|
 |---|---|---|---|
+|初期化スクリプト。バケット名の取得| `ssm:GetParameter` | `arn:aws:ssm:<region>:<account>:parameter/<stage>/<service>/terraform/StateBucketName` | 当該環境の String 1件。基盤管理者が別途 CloudFormation で作成する。CloudFormation の操作権限は Terraform 実行ロールの対象外|
 |backend 利用者。キーの一覧| `s3:ListBucket` | state バケット ARN | `s3:prefix` を state キーに限定する候補。default workspace 専用の例。init 時の workspace 探索に使う専用 prefix も許可候補|
 |backend 利用者。state 読み取り| `s3:GetObject` | 環境・ルート専用の state オブジェクト ARN | —。plan でも全 state を読めるため参照者を限定|
 |移行・配備ロール。state 更新| `s3:PutObject` | 同じ state オブジェクト ARN | —。state 本体の DeleteObject は通常経路から外す|
@@ -133,12 +134,17 @@ review の AWS リソース読み取り部分の例。配備時は表の Distrib
 }
 ```
 
-review の plan ロールに付ける S3 backend 側の例。移行・配備ロールでは state 本体への PutObject を別 Statement で追加する。gallery と api には別のキーを指定する。この例の backend 設定は `key = "develop/review/terraform.tfstate"`、`workspace_key_prefix = "develop/review/workspaces"`、`use_lockfile = true` を想定。init 時の ListBucket の Prefix を実機で照合する。
+review の plan ロールに付ける S3 backend 側の例。`example-validation-tfstate` は SSM に登録された実名に置き換える。移行・配備ロールでは state 本体への PutObject を別 Statement で追加する。gallery と api には別のキーを指定する。この例の backend 設定は `key = "develop/review/terraform.tfstate"`、`workspace_key_prefix = "develop/review/workspaces"`、`use_lockfile = true` を想定。init 時の ListBucket の Prefix を実機で照合する。
 
 ```json
 {
   "Version": "2012-10-17",
   "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "ssm:GetParameter",
+      "Resource": "arn:aws:ssm:ap-northeast-1:111122223333:parameter/develop/example/terraform/StateBucketName"
+    },
     {
       "Effect": "Allow",
       "Action": "s3:ListBucket",
@@ -211,6 +217,8 @@ Terraform 1.13.5 で上記の review 用キーと default workspace を使用し
 |output|HEAD、GET|操作なし|
 
 モックは未作成キーに 404 を返す設定。実機では ListBucket の制限によって未作成キーの HEAD が 403 になる可能性がある。初期化時と既存 state の参照時を個別に試験し、IAM の許可・拒否と暗号化の動作を記録する。
+
+2026-12-30 に [初期化スクリプト](../../terraform/backend/init.sh) と各ルートの versions.tf を使い、SSM の応答と S3 をローカルで模擬した。Terraform 1.13.5 で develop・release × api・gallery・review の6通りの init が成功し、バケット、キー、workspace の prefix、暗号化、ロック設定を照合した。環境・サービス指定の不一致、未対応の環境・ルート・workspace は初期化前に拒否した。CloudFormation のデプロイと AWS の IAM 評価は未実施。
 
 ### AWS 実機検証
 

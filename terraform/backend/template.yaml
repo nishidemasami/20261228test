@@ -1,0 +1,38 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: S3 backend for Terraform state
+
+Parameters:
+  ServiceName:
+    Type: String
+    AllowedPattern: "[a-z][a-z0-9-]*"
+  Stage:
+    Type: String
+    AllowedValues: [develop, release]
+
+Resources:
+  StateBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+
+  StateBucketName:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub "/${Stage}/${ServiceName}/terraform/StateBucketName"
+      Type: String
+      Value: !Ref StateBucket

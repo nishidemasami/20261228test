@@ -18,6 +18,33 @@ for root in terraform/api terraform/gallery terraform/review; do
 done
 ```
 
+## S3 backend の初期化
+
+Terraform 1.10 以降の S3 ネイティブロックを使用します。CI の検証版は 1.13.5 です。各サービス・環境に state 専用バケットを1つ用意し、default workspace で `<stage>/<root>/terraform.tfstate` と同じキーの末尾に `.tflock` を付けたロックを使います。配信用バケットとは分けます。
+
+[インフラ規約](../docs/Architecture/00000003_インフラ規約と実装例.md) に従い、独立した [CloudFormation テンプレート](backend/template.yaml) の論理 ID を `StateBucket`、スタック名を `<service>-<stage>-tfstate` とし、物理名は CloudFormation が生成します。バケットはバージョニング、SSE-S3、公開ブロック、所有者強制を有効にし、スタック削除・置換時にも保持します。SSM の String パラメーター `/<stage>/<service>/terraform/StateBucketName` が物理名を保持します。
+
+新規環境では基盤管理者が対象アカウントとリージョンを確認し、リポジトリ直下で次の例を実行します。既存の state バケットを使う場合は実バケットと既存キーを確認し、同じ SSM パスにバケット名を登録します。
+
+```bash
+# AWS_REGION は対象リージョンを指定しておく
+export TF_VAR_stage=develop TF_VAR_service_name=programi
+aws sts get-caller-identity
+aws cloudformation deploy --region "$AWS_REGION" \
+  --stack-name "${TF_VAR_service_name}-${TF_VAR_stage}-tfstate" \
+  --template-file terraform/backend/template.yaml \
+  --parameter-overrides Stage="$TF_VAR_stage" ServiceName="$TF_VAR_service_name"
+```
+
+次に、対象ルートの実行ロールで [初期化スクリプト](backend/init.sh) を実行します。引数は環境（develop または release）、サービス名、ルート（api、gallery または review）です。環境ごとに別の作業ディレクトリを使い、tfvars の環境・サービス名、gallery のバケットと API ドメインも照合してください。
+
+```bash
+terraform/backend/init.sh "$TF_VAR_stage" "$TF_VAR_service_name" api
+terraform -chdir=terraform/api state list
+```
+
+既存のローカル state や別 backend から移行する場合は、変更を凍結し、暗号化したバックアップと移行先の空きを確認します。上記スクリプトは移行を自動承認しません。元の作業ディレクトリでスクリプト末尾の4つの backend 設定を同じ値で指定し、`terraform init -migrate-state` で移行します。移行前後のリソース一覧と plan を照合し、意図せず空の state が表示されたら apply を中止してください。
+
 ## 既存環境の移行
 
 **新しい SAM テンプレートの直接適用や旧スタックの削除は配信を失う危険があります。** AWS の変更は以下の順で環境ごとに実施します。
