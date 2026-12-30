@@ -2,6 +2,7 @@
 
 |項目|完了条件|依存|
 |---|---|---|
+|Terraform 初期構築手順|[CloudFormation 手順案](../Architecture/terraform-bootstrap.md) のレビュー、検証用環境での基盤構築・許可拒否試験・証跡確認（[#14](https://github.com/nishidemasami/20261228test/issues/14) に統合）|[PR #20](https://github.com/nishidemasami/20261228test/pull/20) の採用・マージ、対象環境・IAM 引き受け元・担当・期限の確定|
 |STG の初回構築|登録制限、閲覧、投稿、キャッシュ、スロットリングの運用確認を記録|配備先 AWS と許可対象|
 |費用監視|[001](../Proposal/001-cost.md) の判断を記録|予算・通知先|
 |過去作品の閲覧|30件を超える場合の導線を決定|ページング方針|

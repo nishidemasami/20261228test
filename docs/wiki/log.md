@@ -1,5 +1,6 @@
 # 操作ログ
 
+- 2026-12-31 Issue #14 に関連して [管理者の CloudFormation 初期構築手順案](../Architecture/terraform-bootstrap.md) を作成。未マージの PR #20 にある S3 backend と整合するよう、state 基盤とルート・用途別 IAM ロールを分離。文書内の YAML 例は組み合わせ別に構造と権限条件をローカルで確認。AWS 適用・認可検証は未実施。共有 Workspace は参照できた検索範囲で関連資料なし。
 - 初期構築時に依頼内容から要件・基本設計・提案を作成。対象リポジトリの Issue 検索結果は0件。共有 Workspace の決定記録は未確認。STG の稼働確認は未実施。
 - 2026-12-29 CloudFront 2系統の定義を Terraform 化。モックで配信設定を確認。AWS への適用は未実施。
 - 2026-12-29 Rust API のデプロイ定義を Terraform に移行し、SAM はローカル用に分離。AWS への適用は未実施。
