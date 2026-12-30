@@ -1,6 +1,6 @@
 # プログラ魅 基本設計
 
-[要件](../raw/プログラ魅.md) ｜ [AWS 定義](../../template.yaml) ｜ [運用候補](../Proposal/001-cost.md)
+[要件](../raw/プログラ魅.md) ｜ [Terraform（配信・問い合わせ API）](../../terraform/README.md) ｜ [ギャラリー残存スタック](../../template.yaml) ｜ [DB](../../db/template.yaml) ｜ [バケット](../../retained/template.yaml) ｜ [運用候補](../Proposal/001-cost.md)
 
 ## 構成
 
@@ -39,3 +39,9 @@ Lambda は入力規則とデータアクセスを別モジュールに分離す�
 - CloudFront の静的配信と公開 GET は最小1秒、既定・最大3600秒。Cookie・クエリ・認証情報によって結果を変えない。書き込みはキャッシュ対象外。投稿後は反映待ちを表示する。開きっぱなしの画面は再読み込みで更新する。
 - API Gateway の全ルートに毎秒5件、バースト10件の初期値を適用する。直接アクセスにも適用される。実測した通常時の負荷と 429 を見て Rate、Burst を調整する。
 - スロットリングはベストエフォート。異なるパスへの大量アクセス、CloudFront の転送、Cognito への直接通信には残余費用がある。費用の上限は保証されない。異常時は CloudFront の Requests・BytesDownloaded、API の Count・4xx、Lambda の Invocations、請求内訳を照合する。API への集中なら制限値を下げ、配信への集中なら AWS WAF のレート制限や一時配信停止の影響を判断する。復旧後は通常値と請求推移を再確認する。
+
+## 配信の構成管理
+
+ギャラリーの CloudFront、OAC、キャッシュポリシー、S3 読み取りポリシーは terraform/gallery、レビュー資料の CloudFront は terraform/review で管理する。レビュー API のキャッシュは無効。バケット本体と API は引き続き各スタックが管理する。[既存配信の保持と取り込み](../../terraform/README.md) を先に行う。
+
+問い合わせ API の Lambda、呼び出し権限、HTTP API、統合、ルート、ステージ、ドメインの SSM 出力は terraform/api が管理する。DSQL と実行ロールは db スタックから SSM で参照する。api/template.local.yaml はローカル専用。

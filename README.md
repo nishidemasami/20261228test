@@ -17,7 +17,7 @@ http://localhost:3000 で常設作品を閲覧できます。ローカル単体�
 
 ## STG の構築
 
-AWS SAM CLI と AWS CLI を設定し、リポジトリ直下で実行します。
+配信は [Terraform の移行手順](terraform/README.md) を参照してください。既存スタックは必ず Retain 設定を先に適用してください。以下は旧ギャラリーの参考手順です。service/ の Lambda ソースが削除されているため、このままでは SAM の新規構築はできません。
 
 ```sh
 sam build
@@ -35,7 +35,7 @@ export NEXT_PUBLIC_CLIENT_ID="$(stack_output ClientId)"
 npm --prefix frontend ci
 npm --prefix frontend run build
 aws s3 sync frontend/out/ "s3://$(stack_output Bucket)/"
-stack_output Domain
+terraform -chdir=terraform/gallery output -raw Domain
 ```
 
 出力されたドメインを HTTPS で開きます。prod は別スタックで Stage を prod にし、画面もそのスタックの出力で再ビルドします。DynamoDB はスタック削除後も保持されます。
