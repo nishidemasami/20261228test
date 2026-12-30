@@ -11,4 +11,4 @@
 
 [001 費用異常の通知](001-cost.md) は検討中。
 
-[002 Terraform 実行ロールに必要な IAM 権限を文書化する](002-terraform-iam.md) は検討中。
+[002 Terraform 実行ロールに必要な IAM 権限を文書化する](002-terraform-iam.md) は採用済み。実施タスクは [#14](https://github.com/nishidemasami/20261228test/issues/14)。
