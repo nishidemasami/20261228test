@@ -2,6 +2,8 @@
 
 配信サービスは CloudFront のままです。api、gallery、review は独立した Terraform ルートです。AWS_REGION は既存バケットと SSM のリージョンに合わせ、環境・ルートごとに別の state を使います。Rust API とそのドメイン出力は api、バケット本体と DSQL 関連の SSM は既存スタックが管理します。
 
+環境・ルート別の実行権限と検証状況は [Terraform IAM](../docs/Architecture/terraform-iam.md) を参照してください。
+
 ## AWS に接続しない検証
 
 Terraform 1.13.5 でリポジトリ直下から実行します。
