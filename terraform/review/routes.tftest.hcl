@@ -23,9 +23,13 @@ run "review" {
 run "release_with_existing_origins" {
   command = plan
   variables {
-    stage          = "release"
-    service_name   = "example"
-    secret_referer = "test-only"
+    stage                = "release"
+    service_name         = "example"
+    secret_referer       = "test-only"
+    origin_ssl_protocols = ["TLSv1", "TLSv1.1", "TLSv1.2"]
+    tags = {
+      Environment = "release"
+    }
     ssm_paths = {
       ReviewWebsiteURL = "/develop/legacy/retained/ReviewWebsiteURL"
       ReviewBucketName = "/shared/site/name"
@@ -37,7 +41,9 @@ run "release_with_existing_origins" {
       data.aws_ssm_parameter.origin["retained/ReviewWebsiteURL"].name == "/develop/legacy/retained/ReviewWebsiteURL",
       data.aws_ssm_parameter.origin["retained/ReviewBucketName"].name == "/shared/site/name",
       data.aws_ssm_parameter.origin["api/ApiGatewayDomain"].name == "/shared/api/domain",
+      one([for o in aws_cloudfront_distribution.review.origin : o.custom_origin_config[0].origin_ssl_protocols if o.origin_id == "ApiGatewayOrigin"]) == toset(["TLSv1", "TLSv1.1", "TLSv1.2"]),
+      aws_cloudfront_distribution.review.tags["Environment"] == "release",
     ])
-    error_message = "Preserve each imported SSM path independently."
+    error_message = "Preserve each imported SSM path, origin SSL protocols, and tags independently."
   }
 }

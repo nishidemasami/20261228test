@@ -6,6 +6,22 @@ variable "api_domain" {
     error_message = "Specify the regional API Gateway hostname."
   }
 }
+variable "origin_ssl_protocols" {
+  description = "Origin SSL/TLS protocols for the API origin. Override during import if the existing distribution allows older protocols."
+  type        = set(string)
+  default     = ["TLSv1.2"]
+  nullable    = false
+  validation {
+    condition     = length(var.origin_ssl_protocols) > 0 && alltrue([for p in var.origin_ssl_protocols : contains(["SSLv3", "TLSv1", "TLSv1.1", "TLSv1.2"], p)])
+    error_message = "Specify one or more valid CloudFront origin SSL protocols."
+  }
+}
+variable "tags" {
+  description = "Resource tags to preserve or apply on the CloudFront distribution."
+  type        = map(string)
+  default     = {}
+  nullable    = false
+}
 data "aws_s3_bucket" "site" { bucket = var.bucket }
 
 resource "aws_cloudfront_origin_access_control" "site" {
@@ -34,6 +50,7 @@ resource "aws_cloudfront_distribution" "site" {
   enabled             = true
   default_root_object = "index.html"
   http_version        = "http1.1"
+  tags                = var.tags
   lifecycle { prevent_destroy = true }
 
   origin {
@@ -48,7 +65,7 @@ resource "aws_cloudfront_distribution" "site" {
       http_port              = 80
       https_port             = 443
       origin_protocol_policy = "https-only"
-      origin_ssl_protocols   = ["TLSv1.2"]
+      origin_ssl_protocols   = var.origin_ssl_protocols
     }
   }
   default_cache_behavior {

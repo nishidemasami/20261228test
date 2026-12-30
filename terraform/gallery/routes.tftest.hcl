@@ -14,3 +14,19 @@ run "gallery" {
     error_message = "Check the TTL and S3 signing."
   }
 }
+
+run "preserve_existing_origin_ssl_and_tags" {
+  command = plan
+  variables {
+    bucket               = "example-gallery"
+    api_domain           = "example.execute-api.ap-northeast-1.amazonaws.com"
+    origin_ssl_protocols = ["TLSv1", "TLSv1.1", "TLSv1.2"]
+    tags = {
+      Environment = "stg"
+    }
+  }
+  assert {
+    condition     = one([for o in aws_cloudfront_distribution.site.origin : o.custom_origin_config[0].origin_ssl_protocols if o.origin_id == "api"]) == toset(["TLSv1", "TLSv1.1", "TLSv1.2"]) && aws_cloudfront_distribution.site.tags["Environment"] == "stg"
+    error_message = "Preserve existing origin SSL protocols and tags during import."
+  }
+}

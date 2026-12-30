@@ -28,3 +28,48 @@ run "api" {
     error_message = "Check the database and review origin wiring."
   }
 }
+
+run "preserve_sam_tags" {
+  command = plan
+  variables {
+    service_name            = "example"
+    stage                   = "develop"
+    api_name                = "example-api"
+    function_name           = "example-bootstrap"
+    lambda_zip              = "main.tf"
+    cors_origin             = "https://example.org"
+    db_role_parameter       = "/test/role"
+    dsql_endpoint_parameter = "/test/endpoint"
+    preserve_sam_tags       = true
+    tags = {
+      Environment = "develop"
+    }
+  }
+  assert {
+    condition = alltrue([
+      aws_lambda_function.api.tags["lambda:createdBy"] == "SAM",
+      aws_lambda_function.api.tags["Environment"] == "develop",
+      aws_apigatewayv2_api.http.tags["httpapi:createdBy"] == "SAM",
+      aws_apigatewayv2_stage.default.tags["httpapi:createdBy"] == "SAM",
+      aws_ssm_parameter.domain.tags["Environment"] == "develop",
+    ])
+    error_message = "Preserve SAM-generated and stack tags during import."
+  }
+}
+
+run "reject_invalid_cors_origin" {
+  command = plan
+  variables {
+    service_name            = "example"
+    stage                   = "develop"
+    api_name                = "example-api"
+    function_name           = "example-bootstrap"
+    lambda_zip              = "main.tf"
+    cors_origin             = "https://example.org evil"
+    db_role_parameter       = "/test/role"
+    dsql_endpoint_parameter = "/test/endpoint"
+  }
+  expect_failures = [
+    var.cors_origin,
+  ]
+}

@@ -8,7 +8,7 @@ HOST="127.0.0.1"
 PORT="${PORT:-3000}"
 BASE_URL="http://${HOST}:${PORT}"
 ENV_VARS="${SCRIPT_DIR}/env.json"
-TEMPLATE_FILE="${PROJECT_ROOT}/.aws-sam/build/template.yaml"
+TEMPLATE_FILE="${PROJECT_ROOT}/api/.aws-sam/build/template.yaml"
 
 if [ ! -f "${TEMPLATE_FILE}" ]; then
   TEMPLATE_FILE="${PROJECT_ROOT}/api/template.local.yaml"

@@ -30,6 +30,23 @@ variable "ssm_paths" {
   }
 }
 
+variable "origin_ssl_protocols" {
+  description = "Origin SSL/TLS protocols for custom origins. Override during import if the existing distribution allows older protocols."
+  type        = set(string)
+  default     = ["TLSv1.2"]
+  nullable    = false
+  validation {
+    condition     = length(var.origin_ssl_protocols) > 0 && alltrue([for p in var.origin_ssl_protocols : contains(["SSLv3", "TLSv1", "TLSv1.1", "TLSv1.2"], p)])
+    error_message = "Specify one or more valid CloudFront origin SSL protocols."
+  }
+}
+variable "tags" {
+  description = "Resource tags to preserve or apply on the review CloudFront distribution."
+  type        = map(string)
+  default     = {}
+  nullable    = false
+}
+
 data "aws_ssm_parameter" "origin" {
   for_each = {
     "retained/ReviewWebsiteURL" = var.ssm_paths.ReviewWebsiteURL
@@ -43,6 +60,7 @@ resource "aws_cloudfront_distribution" "review" {
   http_version        = "http2and3"
   price_class         = "PriceClass_200"
   default_root_object = "index.html"
+  tags                = var.tags
   lifecycle { prevent_destroy = true }
 
   origin {
@@ -56,7 +74,7 @@ resource "aws_cloudfront_distribution" "review" {
       http_port              = 80
       https_port             = 443
       origin_protocol_policy = "http-only"
-      origin_ssl_protocols   = ["TLSv1.2"]
+      origin_ssl_protocols   = var.origin_ssl_protocols
     }
   }
   origin {
@@ -66,7 +84,7 @@ resource "aws_cloudfront_distribution" "review" {
       http_port              = 80
       https_port             = 443
       origin_protocol_policy = "https-only"
-      origin_ssl_protocols   = ["TLSv1.2"]
+      origin_ssl_protocols   = var.origin_ssl_protocols
     }
   }
   default_cache_behavior {

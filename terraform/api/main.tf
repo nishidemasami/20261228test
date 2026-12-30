@@ -20,12 +20,24 @@ variable "architecture" {
 variable "cors_origin" {
   type = string
   validation {
-    condition     = can(regex("^https://[^/?#*]+$", var.cors_origin))
+    condition     = can(regex("^https://[A-Za-z0-9-]+([.][A-Za-z0-9-]+)*(:[0-9]{1,5})?$", var.cors_origin))
     error_message = "Specify one trusted HTTPS origin."
   }
 }
 variable "db_role_parameter" { type = string }
 variable "dsql_endpoint_parameter" { type = string }
+variable "tags" {
+  description = "Common resource tags to preserve or apply across API resources."
+  type        = map(string)
+  default     = {}
+  nullable    = false
+}
+variable "preserve_sam_tags" {
+  description = "Set true when importing existing SAM-managed Lambda and HTTP API resources."
+  type        = bool
+  default     = false
+  nullable    = false
+}
 data "aws_ssm_parameter" "role" { name = var.db_role_parameter }
 data "aws_ssm_parameter" "endpoint" { name = var.dsql_endpoint_parameter }
 
@@ -39,6 +51,7 @@ resource "aws_lambda_function" "api" {
   architectures    = [var.architecture]
   memory_size      = 128
   timeout          = 10
+  tags             = merge(var.tags, var.preserve_sam_tags ? { "lambda:createdBy" = "SAM" } : {})
   environment {
     variables = { DSQL_ENDPOINT = data.aws_ssm_parameter.endpoint.insecure_value }
   }
@@ -47,6 +60,7 @@ resource "aws_lambda_function" "api" {
 resource "aws_apigatewayv2_api" "http" {
   name          = var.api_name
   protocol_type = "HTTP"
+  tags          = merge(var.tags, var.preserve_sam_tags ? { "httpapi:createdBy" = "SAM" } : {})
   cors_configuration {
     allow_origins = [var.cors_origin]
     allow_headers = ["Content-Type"]
@@ -76,12 +90,14 @@ resource "aws_apigatewayv2_stage" "default" {
   api_id      = aws_apigatewayv2_api.http.id
   name        = "$default"
   auto_deploy = true
+  tags        = merge(var.tags, var.preserve_sam_tags ? { "httpapi:createdBy" = "SAM" } : {})
 }
 resource "aws_ssm_parameter" "domain" {
   name        = "/${var.stage}/${var.service_name}/api/ApiGatewayDomain"
   type        = "String"
   value       = trimprefix(aws_apigatewayv2_api.http.api_endpoint, "https://")
   description = "API GatewayのエンドポイントURL"
+  tags        = var.tags
   depends_on  = [aws_apigatewayv2_stage.default, aws_apigatewayv2_route.proxy, aws_lambda_permission.gateway]
 }
 output "ApiGatewayDomain" { value = trimprefix(aws_apigatewayv2_api.http.api_endpoint, "https://") }
