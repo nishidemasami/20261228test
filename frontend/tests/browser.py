@@ -114,6 +114,32 @@ with sync_playwright() as pw:
                 assert not posts
         control.fill("a")
     prefix = "https://example.org/"
+    # ECMAScript trim removes U+FEFF but keeps U+0085, unlike Rust str::trim.
+    for name in ("title", "credit", "note", "code", "text"):
+        control = field(name)
+        control.fill("\ufeff")
+        assert not control.evaluate("el => el.checkValidity()"), name
+        control.fill("\u0085")
+        assert control.evaluate("el => el.checkValidity()"), name
+
+    field("source").fill("\u0085" + prefix)
+    assert not field("source").evaluate("el => el.checkValidity()")
+    for raw, normalized in (("\ufeffHTTPS://EXAMPLE.ORG\ufeff", prefix),
+                            (prefix + "\u0085", prefix + "%C2%85")):
+        field("source").fill(raw)
+        request = submit(publish)
+        data = request.request.post_data_json
+        assert data["source"] == normalized
+        for name in ("title", "credit", "note", "code"):
+            assert data[name] == "\u0085", name
+        request.fulfill(status=429, json={})
+        expect(publish).to_be_enabled()
+    request = submit(comment)
+    assert request.request.post_data_json == {"text": "\u0085"}
+    request.fulfill(status=429, json={})
+    expect(comment).to_be_enabled()
+    fill("a")
+
     for invalid in ("https:example.org", "https://user@example.org", "https://@example.org",
                     "http://example.org", "https:///path", prefix + "和" * 480,
                     prefix + "a" * (501 - len(prefix))):
