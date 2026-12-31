@@ -1,0 +1,128 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Terraform execution role for review, one environment and mode
+Parameters:
+  ServiceName:
+    Type: String
+    AllowedPattern: '[a-z][a-z0-9-]*'
+  Stage:
+    Type: String
+    AllowedValues: [develop, release]
+  Mode:
+    Type: String
+    AllowedValues: [plan, migrate, apply]
+  StateBucketName:
+    Type: String
+    AllowedPattern: '[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]'
+  OperatorRoleArn:
+    Type: String
+    AllowedPattern: 'arn:aws:iam::[0-9]{12}:role/[a-zA-Z0-9_+=,.@/-]+'
+  DistributionArn:
+    Type: String
+    AllowedPattern: 'arn:aws:cloudfront::[0-9]{12}:distribution/[A-Za-z0-9]+'
+  StaticCachePolicyArn:
+    Type: String
+    AllowedPattern: 'arn:aws:cloudfront::[0-9]{12}:cache-policy/[A-Za-z0-9-]+'
+  ReviewWebsiteUrlParameterArn:
+    Type: String
+    AllowedPattern: 'arn:aws:ssm:[a-z0-9-]+:[0-9]{12}:parameter/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*'
+  ReviewBucketNameParameterArn:
+    Type: String
+    AllowedPattern: 'arn:aws:ssm:[a-z0-9-]+:[0-9]{12}:parameter/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*'
+  ApiGatewayDomainParameterArn:
+    Type: String
+    AllowedPattern: 'arn:aws:ssm:[a-z0-9-]+:[0-9]{12}:parameter/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*'
+Conditions:
+  IsApply: !Equals [!Ref Mode, apply]
+  CanWriteState: !Or
+    - !Equals [!Ref Mode, migrate]
+    - !Condition IsApply
+Resources:
+  TerraformRole:
+    Type: AWS::IAM::Role
+    Properties:
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Ref OperatorRoleArn
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: Backend
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${Stage}/${ServiceName}/terraform/StateBucketName'
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${StateBucketName}'
+                Condition:
+                  StringEquals:
+                    s3:ResourceAccount: !Ref AWS::AccountId
+                    s3:prefix:
+                      - !Sub '${Stage}/review/terraform.tfstate'
+                      - !Sub '${Stage}/review/workspaces/'
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${StateBucketName}/${Stage}/review/terraform.tfstate'
+                Condition:
+                  StringEquals:
+                    s3:ResourceAccount: !Ref AWS::AccountId
+              - !If
+                - CanWriteState
+                - Effect: Allow
+                  Action: s3:PutObject
+                  Resource: !Sub 'arn:${AWS::Partition}:s3:::${StateBucketName}/${Stage}/review/terraform.tfstate'
+                  Condition:
+                    StringEquals:
+                      s3:ResourceAccount: !Ref AWS::AccountId
+                - !Ref AWS::NoValue
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${StateBucketName}/${Stage}/review/terraform.tfstate.tflock'
+                Condition:
+                  StringEquals:
+                    s3:ResourceAccount: !Ref AWS::AccountId
+        - PolicyName: Workload
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [cloudfront:GetDistribution, cloudfront:ListTagsForResource]
+                Resource: !Ref DistributionArn
+              - Effect: Allow
+                Action: cloudfront:GetCachePolicy
+                Resource: !Ref StaticCachePolicyArn
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource:
+                  - !Ref ReviewWebsiteUrlParameterArn
+                  - !Ref ReviewBucketNameParameterArn
+                  - !Ref ApiGatewayDomainParameterArn
+              - !If
+                - IsApply
+                - Effect: Allow
+                  Action: [cloudfront:UpdateDistribution, cloudfront:TagResource, cloudfront:UntagResource]
+                  Resource: !Ref DistributionArn
+                - !Ref AWS::NoValue
+              - !If
+                - IsApply
+                - Effect: Allow
+                  Action: cloudfront:UpdateCachePolicy
+                  Resource: !Ref StaticCachePolicyArn
+                - !Ref AWS::NoValue
+      Tags:
+        - Key: Environment
+          Value: !Ref Stage
+        - Key: Project
+          Value: !Ref ServiceName
+        - Key: Root
+          Value: review
+        - Key: Mode
+          Value: !Ref Mode
+Outputs:
+  TerraformRoleArn:
+    Value: !GetAtt TerraformRole.Arn

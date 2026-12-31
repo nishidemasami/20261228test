@@ -85,290 +85,71 @@ TLS を強制するバケットポリシー、S3 データイベント監査、�
 
 管理者が CloudFormation で作成するのは信頼ポリシーを持つ AWS::IAM::Role と、それに付属するインラインの Backend / Workload 権限ポリシー。1ロールに絞ったインライン方式なので他ロールへの意図しない再利用を防ぎ、ロールと権限の管理主体を同一スタックにする。権限候補は [IAM 権限表](terraform-iam.md) と突合し、採用できない権限や追加の根拠を記録する。
 
-### 4.1 共通テンプレート
+### 4.1 テンプレートの取得
 
-以下を管理者の安全な作業ディレクトリに `terraform-role.yaml` として保存する。**Workload（4.2〜4.4）の該当ルートの項目をコメント位置に1つだけ追加し、あわせて `Root` の `AllowedValues` も差し込んだ対象ルート1値（例: `[api]`）に絞る。** 共通部分だけでは Terraform が AWS アプリケーション資源を取得・更新できない。Mode を変更して流用せず、別スタックとして作る。RoleName は指定せず CloudFormation に自動命名させる。OperatorRoleArn は同一アカウントの実 IAM Role ARN とし、管理者が引き受け元の許可と境界も確認する。
+対象コミットから下表の YAML をダウンロードする。ファイルの編集・結合は不要。CloudFormation のパラメーターに実値を指定する。各ファイルは対象ルートを固定しており、Backend と Workload の双方を含む。Mode を変更して流用せず、別スタックとして作る。RoleName は指定せず CloudFormation に自動命名させる。OperatorRoleArn は同一アカウントの実 IAM Role ARN とし、管理者が引き受け元の許可と境界も確認する。
 
-```yaml
-AWSTemplateFormatVersion: '2010-09-09'
-Description: Terraform execution role for one environment, root and mode
-Parameters:
-  ServiceName:
-    Type: String
-    AllowedPattern: '[a-z][a-z0-9-]*'
-  Stage:
-    Type: String
-    AllowedValues: [develop, release]
-  Root:
-    Type: String
-    # 作業用 YAML では差し込んだ Workload の対象ルート1値（例: [api]）に絞る
-    AllowedValues: [api, gallery, review]
-  Mode:
-    Type: String
-    AllowedValues: [plan, migrate, apply]
-  StateBucketName:
-    Type: String
-    AllowedPattern: '[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]'
-  OperatorRoleArn:
-    Type: String
-    AllowedPattern: 'arn:aws:iam::[0-9]{12}:role/[a-zA-Z0-9_+=,.@/-]+'
-Conditions:
-  IsApply: !Equals [!Ref Mode, apply]
-  CanWriteState: !Or
-    - !Equals [!Ref Mode, migrate]
-    - !Condition IsApply
-Resources:
-  TerraformRole:
-    Type: AWS::IAM::Role
-    Properties:
-      MaxSessionDuration: 3600
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              AWS: !Ref OperatorRoleArn
-            Action: sts:AssumeRole
-      Policies:
-        - PolicyName: Backend
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action: ssm:GetParameter
-                Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${Stage}/${ServiceName}/terraform/StateBucketName'
-              - Effect: Allow
-                Action: s3:ListBucket
-                Resource: !Sub 'arn:${AWS::Partition}:s3:::${StateBucketName}'
-                Condition:
-                  StringEquals:
-                    s3:ResourceAccount: !Ref AWS::AccountId
-                    s3:prefix:
-                      - !Sub '${Stage}/${Root}/terraform.tfstate'
-                      - !Sub '${Stage}/${Root}/workspaces/'
-              - Effect: Allow
-                Action: s3:GetObject
-                Resource: !Sub 'arn:${AWS::Partition}:s3:::${StateBucketName}/${Stage}/${Root}/terraform.tfstate'
-                Condition:
-                  StringEquals:
-                    s3:ResourceAccount: !Ref AWS::AccountId
-              - !If
-                - CanWriteState
-                - Effect: Allow
-                  Action: s3:PutObject
-                  Resource: !Sub 'arn:${AWS::Partition}:s3:::${StateBucketName}/${Stage}/${Root}/terraform.tfstate'
-                  Condition:
-                    StringEquals:
-                      s3:ResourceAccount: !Ref AWS::AccountId
-                - !Ref AWS::NoValue
-              - Effect: Allow
-                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
-                Resource: !Sub 'arn:${AWS::Partition}:s3:::${StateBucketName}/${Stage}/${Root}/terraform.tfstate.tflock'
-                Condition:
-                  StringEquals:
-                    s3:ResourceAccount: !Ref AWS::AccountId
-        # ここに該当ルートの Workload ポリシーを追加
-      Tags:
-        - Key: Environment
-          Value: !Ref Stage
-        - Key: Project
-          Value: !Ref ServiceName
-        - Key: Root
-          Value: !Ref Root
-        - Key: Mode
-          Value: !Ref Mode
-Outputs:
-  TerraformRoleArn:
-    Value: !GetAtt TerraformRole.Arn
-```
+| 対象 | 取得するファイル |
+|---|---|
+| api | [role-api.yaml](../../terraform/backend/role-api.yaml) |
+| gallery | [role-gallery.yaml](../../terraform/backend/role-gallery.yaml) |
+| review | [role-review.yaml](../../terraform/backend/role-review.yaml) |
+
+共通パラメーターは ServiceName、Stage、Mode、StateBucketName、OperatorRoleArn。StateBucketName は 3.1 で取得した物理名を指定する。ルート別のパラメーターは 4.2〜4.4 を参照する。商用 AWS パーティションを対象とする。ARN の入力形式はワイルドカードを含まない実 ARN に制限するが、実際の所有者・リージョン・環境・対象 ID の一致までは保証しないため、承認済み棚卸し結果と照合する。
 
 テンプレートの Backend は SSE-S3 と [S3 backend 設定](../../terraform/README.md#s3-backend-の初期化)（[PR #20](https://github.com/nishidemasami/20261228test/pull/20)）を想定し、S3 アクセスは `s3:ResourceAccount` で同一アカウント所有のバケットに限定している。state 本体の DeleteObject、DeleteObjectVersion、別ルートのオブジェクト、SSM の更新は含めない。plan でもロックに書き込みが必要なため、S3 の全面的な読み取り専用ロールではない。また、未作成キーの HEAD が 403 となる可能性を実機で確認する。失敗時は原因と request ID を記録し、無条件の ListBucket や全キー許可へ自動的に拡大しない。別途承認した限定期限の初期化権限等によって検証し、恒常的な権限にする前に [IAM 権限表](terraform-iam.md) をレビューする。
 
 ### 4.2 api 用 Workload ポリシー
 
-商用 AWS パーティション・既存 ID の更新を想定した差し込み例。以下の `<...>` は棚卸しした実 ARN にすべて置換する。HTTP API の管理 ARN は execute-api ARN ではなくアカウント欄が空の API Gateway 管理 ARN。ステージ名は $default、タグ管理 ARN は認可規約に従い対象 API / ステージ ARN を URL エンコードして指定する。SSM ARN は `parameter/` の後ろに名前の先頭スラッシュを重ねない（例: `arn:aws:ssm:<region>:<account>:parameter/<stage>/...`）。作成・削除・置換の権限は通常ロールに入れない。lambda:AddPermission は必要な場合のみ残し、Principal を固定し、SourceArn を plan で確認する。タグ操作も採用する場合だけ残す。
+商用 AWS パーティションの既存 ID の更新を想定する。[role-api.yaml](../../terraform/backend/role-api.yaml) では次のパラメーターを指定する。HTTP API の管理 ARN は execute-api ARN ではなくアカウント欄が空の API Gateway 管理 ARN。ステージ名は $default、タグ管理 ARN は認可規約に従い対象 API / ステージ ARN を URL エンコードして指定する。SSM ARN は parameter/ の後ろに名前の先頭スラッシュを重ねない。
 
-```yaml
-        - PolicyName: Workload
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action: [lambda:GetFunction, lambda:ListVersionsByFunction, lambda:ListTags, lambda:GetPolicy, lambda:GetFunctionCodeSigningConfig]
-                Resource: '<Lambda function ARN>'
-              - Effect: Allow
-                Action: apigateway:GET
-                Resource:
-                  - '<HTTP API management ARN>'
-                  - '<integration management ARN>'
-                  - '<route management ARN>'
-                  - '<stage management ARN>'
-                  - '<API tags management ARN>'
-                  - '<stage tags management ARN>'
-              - Effect: Allow
-                Action: ssm:GetParameter
-                Resource:
-                  - '<DbConnectLambdaRole parameter ARN>'
-                  - '<DSQLEndpoint parameter ARN>'
-                  - '<ApiGatewayDomain parameter ARN>'
-              - Effect: Allow
-                Action: ssm:ListTagsForResource
-                Resource: '<ApiGatewayDomain parameter ARN>'
-              - Effect: Allow
-                Action: ssm:DescribeParameters
-                Resource: '*'
-                Condition:
-                  StringEquals:
-                    aws:RequestedRegion: !Ref AWS::Region
-              - !If
-                - IsApply
-                - Effect: Allow
-                  Action: [lambda:UpdateFunctionCode, lambda:UpdateFunctionConfiguration, lambda:TagResource, lambda:UntagResource]
-                  Resource: '<Lambda function ARN>'
-                - !Ref AWS::NoValue
-              - !If
-                - IsApply
-                - Effect: Allow
-                  Action: lambda:AddPermission
-                  Resource: '<Lambda function ARN>'
-                  Condition:
-                    StringEquals:
-                      lambda:Principal: apigateway.amazonaws.com
-                - !Ref AWS::NoValue
-              - !If
-                - IsApply
-                - Effect: Allow
-                  Action: iam:PassRole
-                  Resource: '<existing Lambda execution role ARN>'
-                  Condition:
-                    StringEquals:
-                      iam:PassedToService: lambda.amazonaws.com
-                - !Ref AWS::NoValue
-              - !If
-                - IsApply
-                - Effect: Allow
-                  Action: apigateway:PATCH
-                  Resource:
-                    - '<HTTP API management ARN>'
-                    - '<integration management ARN>'
-                    - '<route management ARN>'
-                    - '<stage management ARN>'
-                - !Ref AWS::NoValue
-              - !If
-                - IsApply
-                - Effect: Allow
-                  Action: [apigateway:POST, apigateway:DELETE]
-                  Resource:
-                    - '<API tags management ARN>'
-                    - '<stage tags management ARN>'
-                - !Ref AWS::NoValue
-              - !If
-                - IsApply
-                - Effect: Allow
-                  Action: [ssm:PutParameter, ssm:AddTagsToResource, ssm:RemoveTagsFromResource]
-                  Resource: '<ApiGatewayDomain parameter ARN>'
-                - !Ref AWS::NoValue
-```
+| パラメーター | 対象 |
+|---|---|
+| LambdaFunctionArn | Lambda 関数 |
+| LambdaExecutionRoleArn | DB スタック管理の既存 Lambda 実行ロール |
+| HttpApiArn / IntegrationArn / RouteArn / StageArn | 同じ HTTP API の管理 ARN とその統合・ルート・ステージ |
+| ApiTagsArn / StageTagsArn | API とステージのタグ管理 ARN |
+| DbConnectLambdaRoleParameterArn / DsqlEndpointParameterArn | 入力 SSM |
+| ApiGatewayDomainParameterArn | 出力 SSM |
+| EnableLambdaAddPermission | 必要な場合のみ true（既定 false）。SourceArn を plan で確認する |
+| EnableTagUpdates | タグ操作を承認した場合のみ true（既定 false） |
+
+両フラグは apply ロールだけで有効。タグ読み取りは常に含む。
 
 ssm:DescribeParameters はリソース単位に限定できないためリージョンを絞っている。同一リージョン内のメタデータ可視性が残る。apigateway:DELETE はタグ管理 ARN に限り、API 本体や子リソースの削除許可ではない。CORS などの削除に追加 API が必要な場合は例外レビューする。SSM パラメーターに SecureString を採用する場合は別設計が必要。
 
 ### 4.3 gallery 用 Workload ポリシー
 
-```yaml
-        - PolicyName: Workload
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action: [cloudfront:GetDistribution, cloudfront:ListTagsForResource]
-                Resource: '<gallery distribution ARN>'
-              - Effect: Allow
-                Action: cloudfront:GetOriginAccessControl
-                Resource: '<gallery OAC ARN>'
-              - Effect: Allow
-                Action: cloudfront:GetCachePolicy
-                Resource:
-                  - '<gallery public cache policy ARN>'
-                  - '<gallery static cache policy ARN>'
-              - Effect: Allow
-                Action: [s3:ListBucket, s3:GetBucketWebsite, s3:GetBucketPolicy]
-                Resource: '<gallery content bucket ARN>'
-                Condition:
-                  StringEquals:
-                    s3:ResourceAccount: !Ref AWS::AccountId
-              - !If
-                - IsApply
-                - Effect: Allow
-                  Action: [cloudfront:UpdateDistribution, cloudfront:TagResource, cloudfront:UntagResource]
-                  Resource: '<gallery distribution ARN>'
-                - !Ref AWS::NoValue
-              - !If
-                - IsApply
-                - Effect: Allow
-                  Action: cloudfront:UpdateOriginAccessControl
-                  Resource: '<gallery OAC ARN>'
-                - !Ref AWS::NoValue
-              - !If
-                - IsApply
-                - Effect: Allow
-                  Action: cloudfront:UpdateCachePolicy
-                  Resource:
-                    - '<gallery public cache policy ARN>'
-                    - '<gallery static cache policy ARN>'
-                - !Ref AWS::NoValue
-              - !If
-                - IsApply
-                - Effect: Allow
-                  Action: s3:PutBucketPolicy
-                  Resource: '<gallery content bucket ARN>'
-                  Condition:
-                    StringEquals:
-                      s3:ResourceAccount: !Ref AWS::AccountId
-                - !Ref AWS::NoValue
-```
+[role-gallery.yaml](../../terraform/backend/role-gallery.yaml) で次のパラメーターを指定する。
+
+| パラメーター | 対象 |
+|---|---|
+| DistributionArn | gallery Distribution |
+| OriginAccessControlArn | gallery OAC |
+| PublicCachePolicyArn / StaticCachePolicyArn | public・static キャッシュポリシー |
+| ContentBucketName | 配信用 S3 バケットの物理名（ARN ではない） |
+
+CloudFormation の Rules で ContentBucketName と StateBucketName の同一指定を拒否する。
 
 配信用バケット ARN は StateBucket の ARN と異なることを必ず確認する。PutBucketPolicy の変更内容をレビューし、CloudFront の対象 Distribution のみを許可する OAC 用ポリシーと一致させる。成果物アップロードやキャッシュ無効化は配信ジョブの別ロールで扱う。既存環境へ新規に `static` キャッシュポリシーを作成する場合は、[移行手順](../../terraform/README.md) に沿って一時的な `cloudfront:CreateCachePolicy`（`Resource: '*'`）を別承認し、作成後に実 ARN へ絞る。
 
 ### 4.4 review 用 Workload ポリシー
 
-```yaml
-        - PolicyName: Workload
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action: [cloudfront:GetDistribution, cloudfront:ListTagsForResource]
-                Resource: '<review distribution ARN>'
-              - Effect: Allow
-                Action: cloudfront:GetCachePolicy
-                Resource: '<review static cache policy ARN>'
-              - Effect: Allow
-                Action: ssm:GetParameter
-                Resource:
-                  - '<ReviewWebsiteURL parameter ARN>'
-                  - '<ReviewBucketName parameter ARN>'
-                  - '<ApiGatewayDomain parameter ARN>'
-              - !If
-                - IsApply
-                - Effect: Allow
-                  Action: [cloudfront:UpdateDistribution, cloudfront:TagResource, cloudfront:UntagResource]
-                  Resource: '<review distribution ARN>'
-                - !Ref AWS::NoValue
-              - !If
-                - IsApply
-                - Effect: Allow
-                  Action: cloudfront:UpdateCachePolicy
-                  Resource: '<review static cache policy ARN>'
-                - !Ref AWS::NoValue
-```
+[role-review.yaml](../../terraform/backend/role-review.yaml) で次のパラメーターを指定する。
+
+| パラメーター | 対象 |
+|---|---|
+| DistributionArn | review Distribution |
+| StaticCachePolicyArn | static キャッシュポリシー |
+| ReviewWebsiteUrlParameterArn / ReviewBucketNameParameterArn / ApiGatewayDomainParameterArn | 実際に参照する3つの SSM ARN |
 
 ARN には実際に Terraform が参照する SSM パスを指定する。SSM ARN は parameter/ の後ろに名前の先頭スラッシュを重ねない。Referer の値や state 内容は手順書・ポリシー・証跡に記載しない。既存環境へ新規に `static` キャッシュポリシーを作成する場合は、[移行手順](../../terraform/README.md) に沿って一時的な `cloudfront:CreateCachePolicy`（`Resource: '*'`）を別承認し、作成後に実 ARN へ絞る。
 
 ### 4.5 コンソール操作（ルート・Mode ごとに実施）
 
-1. 共通テンプレートに該当ルートの Workload を追加し、`Root` の `AllowedValues` をその対象ルート1値に絞り、全ての `<...>` を承認済み ARN に置換する。Root と差し込んだ Workload が一致すること、plan / migrate の条件分岐では更新権限が消えること、StateBucketName が SSM と一致することを別担当者と確認する。
-2. CloudFormation で「スタックの作成 → 新しいリソースを使用（標準）」を開き、作業用 YAML をアップロードし、スタック名を `<service>-<stage>-terraform-<root>-<mode>` とする。
-3. ServiceName、Stage、Root、Mode、StateBucketName、OperatorRoleArn を入力する。誤った組み合わせや既存ロールを選択しない。IAM Access Analyzer 等で展開後の権限候補を確認し、既存 SCP や permissions boundary との整合を管理者が確認する。
+1. 対象ルートの YAML を 4.1 のリンクから取得し、plan / migrate の条件分岐で更新権限が消えること、StateBucketName が SSM と一致すること、全 ARN が承認済み対象と一致することを別担当者と確認する。
+2. CloudFormation で「スタックの作成 → 新しいリソースを使用（標準）」を開き、対象ルートの YAML をアップロードし、スタック名を `<service>-<stage>-terraform-<root>-<mode>` とする。
+3. ServiceName、Stage、Mode、StateBucketName、OperatorRoleArn とルート別パラメーターを入力する。誤った組み合わせや既存ロールを選択しない。IAM Access Analyzer 等で展開後の権限候補を確認し、既存 SCP や permissions boundary との整合を管理者が確認する。
 4. RoleName を明示していないので IAM リソース作成への同意（CAPABILITY_IAM）を確認し、最終確認画面で「変更セットを作成」を選ぶ（実行せず中止した場合は `REVIEW_IN_PROGRESS` の空スタックを削除する）。変更セットには当該 IAM Role の追加のみが含まれることを確認し、承認後に実行する。CREATE_COMPLETE 後に終了保護を有効にする。
 5. 「出力」の TerraformRoleArn を記録し、IAM の信頼関係・インラインポリシー Backend / Workload・有効権限を確認する。
 6. 引き受け元 IAM Role に対する `sts:AssumeRole` の許可も必要。管理者が引き受け元の既存管理経路で対象 TerraformRoleArn だけを許可する（既存許可を上書きしない）。信頼先・引き受け元双方の認可を検証する。plan 実行者に apply や migrate の引き受け許可を自動的に与えない。

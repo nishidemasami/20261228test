@@ -1,0 +1,223 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Terraform execution role for api, one environment and mode
+Parameters:
+  ServiceName:
+    Type: String
+    AllowedPattern: '[a-z][a-z0-9-]*'
+  Stage:
+    Type: String
+    AllowedValues: [develop, release]
+  Mode:
+    Type: String
+    AllowedValues: [plan, migrate, apply]
+  StateBucketName:
+    Type: String
+    AllowedPattern: '[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]'
+  OperatorRoleArn:
+    Type: String
+    AllowedPattern: 'arn:aws:iam::[0-9]{12}:role/[a-zA-Z0-9_+=,.@/-]+'
+  LambdaFunctionArn:
+    Type: String
+    AllowedPattern: 'arn:aws:lambda:[a-z0-9-]+:[0-9]{12}:function:[A-Za-z0-9_-]+'
+  HttpApiArn:
+    Type: String
+    AllowedPattern: 'arn:aws:apigateway:[a-z0-9-]+::/apis/[a-z0-9]+'
+  IntegrationArn:
+    Type: String
+    AllowedPattern: 'arn:aws:apigateway:[a-z0-9-]+::/apis/[a-z0-9]+/integrations/[a-z0-9]+'
+  RouteArn:
+    Type: String
+    AllowedPattern: 'arn:aws:apigateway:[a-z0-9-]+::/apis/[a-z0-9]+/routes/[a-z0-9]+'
+  StageArn:
+    Type: String
+    AllowedPattern: 'arn:aws:apigateway:[a-z0-9-]+::/apis/[a-z0-9]+/stages/\$default'
+  ApiTagsArn:
+    Type: String
+    AllowedPattern: 'arn:aws:apigateway:[a-z0-9-]+::/tags/[A-Za-z0-9%._:/$-]+'
+  StageTagsArn:
+    Type: String
+    AllowedPattern: 'arn:aws:apigateway:[a-z0-9-]+::/tags/[A-Za-z0-9%._:/$-]+'
+  DbConnectLambdaRoleParameterArn:
+    Type: String
+    AllowedPattern: 'arn:aws:ssm:[a-z0-9-]+:[0-9]{12}:parameter/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*'
+  DsqlEndpointParameterArn:
+    Type: String
+    AllowedPattern: 'arn:aws:ssm:[a-z0-9-]+:[0-9]{12}:parameter/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*'
+  ApiGatewayDomainParameterArn:
+    Type: String
+    AllowedPattern: 'arn:aws:ssm:[a-z0-9-]+:[0-9]{12}:parameter/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*'
+  LambdaExecutionRoleArn:
+    Type: String
+    AllowedPattern: 'arn:aws:iam::[0-9]{12}:role/[a-zA-Z0-9_+=,.@/-]+'
+  EnableLambdaAddPermission:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'false'
+  EnableTagUpdates:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'false'
+Conditions:
+  IsApply: !Equals [!Ref Mode, apply]
+  CanAddLambdaPermission: !And
+    - !Condition IsApply
+    - !Equals [!Ref EnableLambdaAddPermission, 'true']
+  CanUpdateTags: !And
+    - !Condition IsApply
+    - !Equals [!Ref EnableTagUpdates, 'true']
+  CanWriteState: !Or
+    - !Equals [!Ref Mode, migrate]
+    - !Condition IsApply
+Resources:
+  TerraformRole:
+    Type: AWS::IAM::Role
+    Properties:
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Ref OperatorRoleArn
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: Backend
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${Stage}/${ServiceName}/terraform/StateBucketName'
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${StateBucketName}'
+                Condition:
+                  StringEquals:
+                    s3:ResourceAccount: !Ref AWS::AccountId
+                    s3:prefix:
+                      - !Sub '${Stage}/api/terraform.tfstate'
+                      - !Sub '${Stage}/api/workspaces/'
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${StateBucketName}/${Stage}/api/terraform.tfstate'
+                Condition:
+                  StringEquals:
+                    s3:ResourceAccount: !Ref AWS::AccountId
+              - !If
+                - CanWriteState
+                - Effect: Allow
+                  Action: s3:PutObject
+                  Resource: !Sub 'arn:${AWS::Partition}:s3:::${StateBucketName}/${Stage}/api/terraform.tfstate'
+                  Condition:
+                    StringEquals:
+                      s3:ResourceAccount: !Ref AWS::AccountId
+                - !Ref AWS::NoValue
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${StateBucketName}/${Stage}/api/terraform.tfstate.tflock'
+                Condition:
+                  StringEquals:
+                    s3:ResourceAccount: !Ref AWS::AccountId
+        - PolicyName: Workload
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [lambda:GetFunction, lambda:ListVersionsByFunction, lambda:ListTags, lambda:GetPolicy, lambda:GetFunctionCodeSigningConfig]
+                Resource: !Ref LambdaFunctionArn
+              - Effect: Allow
+                Action: apigateway:GET
+                Resource:
+                  - !Ref HttpApiArn
+                  - !Ref IntegrationArn
+                  - !Ref RouteArn
+                  - !Ref StageArn
+                  - !Ref ApiTagsArn
+                  - !Ref StageTagsArn
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource:
+                  - !Ref DbConnectLambdaRoleParameterArn
+                  - !Ref DsqlEndpointParameterArn
+                  - !Ref ApiGatewayDomainParameterArn
+              - Effect: Allow
+                Action: ssm:ListTagsForResource
+                Resource: !Ref ApiGatewayDomainParameterArn
+              - Effect: Allow
+                Action: ssm:DescribeParameters
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    aws:RequestedRegion: !Ref AWS::Region
+              - !If
+                - IsApply
+                - Effect: Allow
+                  Action: [lambda:UpdateFunctionCode, lambda:UpdateFunctionConfiguration]
+                  Resource: !Ref LambdaFunctionArn
+                - !Ref AWS::NoValue
+              - !If
+                - CanAddLambdaPermission
+                - Effect: Allow
+                  Action: lambda:AddPermission
+                  Resource: !Ref LambdaFunctionArn
+                  Condition:
+                    StringEquals:
+                      lambda:Principal: apigateway.amazonaws.com
+                - !Ref AWS::NoValue
+              - !If
+                - IsApply
+                - Effect: Allow
+                  Action: iam:PassRole
+                  Resource: !Ref LambdaExecutionRoleArn
+                  Condition:
+                    StringEquals:
+                      iam:PassedToService: lambda.amazonaws.com
+                - !Ref AWS::NoValue
+              - !If
+                - IsApply
+                - Effect: Allow
+                  Action: apigateway:PATCH
+                  Resource:
+                    - !Ref HttpApiArn
+                    - !Ref IntegrationArn
+                    - !Ref RouteArn
+                    - !Ref StageArn
+                - !Ref AWS::NoValue
+              - !If
+                - CanUpdateTags
+                - Effect: Allow
+                  Action: [apigateway:POST, apigateway:DELETE]
+                  Resource:
+                    - !Ref ApiTagsArn
+                    - !Ref StageTagsArn
+                - !Ref AWS::NoValue
+              - !If
+                - IsApply
+                - Effect: Allow
+                  Action: ssm:PutParameter
+                  Resource: !Ref ApiGatewayDomainParameterArn
+                - !Ref AWS::NoValue
+              - !If
+                - CanUpdateTags
+                - Effect: Allow
+                  Action: [lambda:TagResource, lambda:UntagResource]
+                  Resource: !Ref LambdaFunctionArn
+                - !Ref AWS::NoValue
+              - !If
+                - CanUpdateTags
+                - Effect: Allow
+                  Action: [ssm:AddTagsToResource, ssm:RemoveTagsFromResource]
+                  Resource: !Ref ApiGatewayDomainParameterArn
+                - !Ref AWS::NoValue
+      Tags:
+        - Key: Environment
+          Value: !Ref Stage
+        - Key: Project
+          Value: !Ref ServiceName
+        - Key: Root
+          Value: api
+        - Key: Mode
+          Value: !Ref Mode
+Outputs:
+  TerraformRoleArn:
+    Value: !GetAtt TerraformRole.Arn
