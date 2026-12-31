@@ -1,0 +1,10 @@
+.aws-sam/
+.git/
+.github/
+_site/
+docs/
+frontend/
+retained/
+scripts/
+target/
+terraform/

@@ -56,10 +56,15 @@ run "public_cache_and_member_forwarding" {
     condition = (
       aws_cloudfront_cache_policy.public.min_ttl == 1 &&
       aws_cloudfront_cache_policy.public.default_ttl == 3600 &&
+      aws_cloudfront_cache_policy.public.max_ttl == 3600 &&
+      aws_cloudfront_cache_policy.static.min_ttl == 60 &&
       aws_cloudfront_cache_policy.static.default_ttl == 3600 &&
-      aws_cloudfront_distribution.site.default_cache_behavior[0].cache_policy_id == aws_cloudfront_cache_policy.static.id
+      aws_cloudfront_cache_policy.static.max_ttl == 3600 &&
+      aws_cloudfront_distribution.site.default_cache_behavior[0].cache_policy_id == aws_cloudfront_cache_policy.static.id &&
+      toset(aws_cloudfront_distribution.site.default_cache_behavior[0].allowed_methods) == toset(["GET", "HEAD"]) &&
+      toset(aws_cloudfront_distribution.site.default_cache_behavior[0].cached_methods) == toset(["GET", "HEAD"])
     )
-    error_message = "Preserve API and static TTLs and static policy binding."
+    error_message = "Preserve API and static TTLs, static methods, and static policy binding."
   }
   assert {
     condition = alltrue([for key in aws_cloudfront_cache_policy.public.parameters_in_cache_key_and_forwarded_to_origin :

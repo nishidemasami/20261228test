@@ -43,13 +43,13 @@ test -x .aws-sam/build/Signup/bootstrap &&
 file .aws-sam/build/{Service,Signup}/bootstrap
 ```
 
-Makefile は各バイナリをコピーする前に GLIBC の要求バージョンを検査します。2.34 を超える場合（例として Debian 13 でリンクした GLIBC_2.38）、検査不能の場合はビルドを停止します。別環境の target や過去の bootstrap を再利用せず、AL2023 の新しい作業ツリーで再ビルドしてください。検査は共有ライブラリの有無やハンドラの起動までは保証しません。
+Makefile は各バイナリをコピーする前に ELF ヘッダ（Linux x86_64 ELF64）と GLIBC の要求バージョンを検査します。2.34 を超える場合（例として Debian 13 でリンクした GLIBC_2.38）、検査不能の場合はビルドを停止します。`.samignore` により `--build-in-source` を省いた場合も既存の `target/` や `frontend/` は複製しませんが、別環境の `target` や過去の `bootstrap` を再利用せず、AL2023 の新しい作業ツリーで再ビルドしてください。検査は共有ライブラリの有無やハンドラの起動までは保証しません。
 
 Service は gallery-api、Signup は gallery-signup の release 版です。両方が Linux x86_64 ELF であることを確認し、gallery/events と DB 代替で4経路、登録許可・拒否を検証します。Gateway の認証・制限は別途 STG で確認します。
 
 ## STG と既存環境の切替条件
 
-AWS 操作は別途承認後に限ります。新設 STG は別スタック・別 state とし、Bucket と ApiDomain を配信へ、PoolId と ClientId を画面へ渡します。Stage=stg のみ PreSignUp と呼出権限を設定します。AllowedEmails はカンマ区切りで、空欄は全拒否です。設定・メール・トークン・イベントをログや Git に残さないでください。prod は専用スタックで hook と呼出権限を作りません。
+AWS 操作は別途承認後に限ります。新設 STG は別スタック・別 state とし、SAM 出力の `Bucket` と `ApiDomain` を配信（`terraform/gallery`）へ、`PoolId` と `ClientId` を画面ビルド時の環境変数 `NEXT_PUBLIC_POOL_ID`・`NEXT_PUBLIC_CLIENT_ID` へ渡し、`npm --prefix frontend run build` で生成した `frontend/out/` を `Bucket` へ同期します。Stage=stg のみ PreSignUp と呼出権限を設定します。AllowedEmails はカンマ区切りで、空欄は全拒否です。設定・メール・トークン・イベントをログや Git に残さないでください。prod は専用スタックで hook と呼出権限を作りません。
 
 - [配信移行手順](terraform/README.md) に従い、既存配信は取り込み後の差分ゼロを確認します。二重作成、Gallery・Pool・Client・Site・Http の置換や削除、旧成果物や復旧手段の欠落があれば中止します。Retain だけでは再接続できません。物理 ID、バックアップと復元可否を確認し、既存作品・コメントと既存ユーザーの SRP 再ログインを前後で比較します。障害時はデータと Pool を残して旧関数・画面・設定に戻します。
 - API の既定は Rate 10、Burst 100 です。POST は Member 認証を要求します。/api/* は Authorization を転送しますが、キャッシュキーには含めません。GET/HEAD のみを共有するので、公開 GET は認証・Cookie・クエリによらず同じ公開内容を返すことを確認します。
