@@ -1,12 +1,14 @@
 # 目次
 
 - [資料の扱い](README.md)
-- [一次要件](raw/プログラ魅.md)
+- [一次要件](Requirements/プログラ魅.md)
 - [Proposal の運用](Proposal/README.md)
   - [提案テンプレート](Proposal/template.md)
   - [001 全環境の月次費用通知](Proposal/001-cost.md)
   - [002 Terraform 実行ロールに必要な IAM 権限を文書化する](Proposal/002-terraform-iam.md)
+  - [003 ギャラリー API の Rust 再実装（draft）](Proposal/003-gallery-rust.md)
 - [Architecture 基本設計](Architecture/README.md)
+  - [003 ギャラリー基本設計（事前レビュー用 draft）](Architecture/003-gallery-rust.md)
   - [Terraform 初期構築手順（AWS 管理者・CloudFormation）](Architecture/terraform-bootstrap.md)
 - [wiki 索引](wiki/index.md)
 - [dot の作業規約](../AGENTS.md)
