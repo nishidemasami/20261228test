@@ -19,31 +19,40 @@ npm --prefix frontend run dev
 
 http://localhost:3000 で常設作品を閲覧できます。ローカル単体では /api がないため投稿取得の案内が表示されます。登録・投稿を含む操作は以下の環境で行います。
 
-## STG の構築
+## ギャラリーのローカル検証
 
-配信は [Terraform の移行手順](terraform/README.md) を参照してください。既存スタックは必ず Retain 設定を先に適用してください。以下は旧ギャラリーの参考手順です。service/ の Lambda ソースが削除されているため、このままでは SAM の新規構築はできません。
+[設計003](docs/Architecture/003-gallery-rust.md) の Service は gallery/api、Signup は gallery/signup です。旧 service/ の処理は gallery/domain と gallery/dynamodb にも分かれます。問い合わせ用の api/template.local.yaml は別です。
 
-```sh
-sam build
-sam deploy --guided --stack-name programi-stg
-```
+**C/D の実ハンドラ接続と結合試験が済むまで配備禁止です。** PR #31 の予約用 main は失敗終了するため、Makefile は該当関数のビルドを拒否します。過去の成果物も流用しないでください。
 
-Stage は stg、AllowedEmails は許可するメールアドレスをカンマで区切って入力します。空欄では登録できません。許可リストを含む設定ファイルはコミットしないでください。GET は公開ルートです。スタックの出力を同じリージョンから取得し、画面を配信します。
+リポジトリ直下で SAM CLI と Terraform を使います。配信試験はモックのみです。
 
 ```sh
-stack_output() {
-  aws cloudformation describe-stacks --stack-name programi-stg --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue | [0]" --output text
-}
-export NEXT_PUBLIC_POOL_ID="$(stack_output PoolId)"
-export NEXT_PUBLIC_CLIENT_ID="$(stack_output ClientId)"
-npm --prefix frontend ci
-npm --prefix frontend run build
-aws s3 sync frontend/out/ "s3://$(stack_output Bucket)/"
-terraform -chdir=terraform/gallery output -raw Domain
+sam validate --lint
+terraform -chdir=terraform/gallery init -backend=false -lockfile=readonly
+terraform -chdir=terraform/gallery validate
+terraform -chdir=terraform/gallery test
 ```
 
-出力されたドメインを HTTPS で開きます。prod は別スタックで Stage を prod にし、画面もそのスタックの出力で再ビルドします。DynamoDB はスタック削除後も保持されます。
+C/D 接続後、Lambda と glibc を合わせるため x86_64 の Amazon Linux 2023 に Rust、C/C++ コンパイラ、CMake、GNU Make と SAM CLI を用意し、クリーンな作業ツリーで実行します。
+
+```sh
+sam build --build-in-source &&
+test -x .aws-sam/build/Service/bootstrap &&
+test -x .aws-sam/build/Signup/bootstrap &&
+file .aws-sam/build/{Service,Signup}/bootstrap
+```
+
+Service は gallery-api、Signup は gallery-signup の release 版です。両方が Linux x86_64 ELF であることを確認し、gallery/events と DB 代替で4経路、登録許可・拒否を検証します。Gateway の認証・制限は別途 STG で確認します。
+
+## STG と既存環境の切替条件
+
+AWS 操作は別途承認後に限ります。新設 STG は別スタック・別 state とし、Bucket と ApiDomain を配信へ、PoolId と ClientId を画面へ渡します。Stage=stg のみ PreSignUp と呼出権限を設定します。AllowedEmails はカンマ区切りで、空欄は全拒否です。設定・メール・トークン・イベントをログや Git に残さないでください。prod は専用スタックで hook と呼出権限を作りません。
+
+- [配信移行手順](terraform/README.md) に従い、既存配信は取り込み後の差分ゼロを確認します。二重作成、Gallery・Pool・Client・Site・Http の置換や削除、旧成果物や復旧手段の欠落があれば中止します。Retain だけでは再接続できません。物理 ID、バックアップと復元可否を確認し、既存作品・コメントと既存ユーザーの SRP 再ログインを前後で比較します。障害時はデータと Pool を残して旧関数・画面・設定に戻します。
+- API の既定は Rate 10、Burst 100 です。POST は Member 認証を要求します。/api/* は Authorization を転送しますが、キャッシュキーには含めません。GET/HEAD のみを共有するので、公開 GET は認証・Cookie・クエリによらず同じ公開内容を返すことを確認します。
+- API の TTL は最小1秒、既定・最大3600秒、静的配信は最小60秒です。エラーも最小 TTL の間残り得ます。旧キャッシュ消失後に直通と配信の Age、Date、X-Gallery-Expires、s-maxage、X-Cache を比較し、読取開始から3540秒の期限と60秒の余裕、障害時の旧表示停止を確認します。
 
 ## ベースとの差分
 
-[contactform-api の移植基準](https://github.com/nishidemasami/contactform-api/tree/315960683b958e92dd00b0236d4001dab7bce2d6) から Next.js の静的出力設定、TypeScript と ESLint の設定、SAM による構成管理、raw と wiki の分離、参考規約を引き継ぎました。今回の API は Node.js Lambda と DynamoDB で新規実装し、問い合わせ専用の Rust・Aurora DSQL 実装や旧環境への配備ワークフローは移植していません。
+[contactform-api の移植基準](https://github.com/nishidemasami/contactform-api/tree/315960683b958e92dd00b0236d4001dab7bce2d6) から Next.js の静的出力設定、TypeScript と ESLint の設定、SAM による構成管理、raw と wiki の分離、参考規約を引き継ぎました。ギャラリーは Rust Lambda と DynamoDB を使う構成に移行中です。問い合わせ用 Rust・Aurora DSQL とは配備を分けます。
