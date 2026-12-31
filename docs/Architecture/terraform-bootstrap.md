@@ -3,13 +3,13 @@ Status: draft
 ---
 # Terraform 初期構築手順（AWS 管理者・CloudFormation）
 
-関連: [Terraform IAM 権限と検証状況](terraform-iam.md)、[Proposal 002](../Proposal/002-terraform-iam.md)、[Issue #14](https://github.com/nishidemasami/20261228test/issues/14)、[PR #20](https://github.com/nishidemasami/20261228test/pull/20)、[全環境の月次費用](monthly-cost.md)、[Issue #23](https://github.com/nishidemasami/20261228test/issues/23)
+関連: [Terraform IAM 権限と検証状況](terraform-iam.md)、[Proposal 002](../Proposal/002-terraform-iam.md)、[Issue #14](https://github.com/nishidemasami/20261228test/issues/14)、[Proposal 004](../Proposal/004-terraform-dev-oidc.md)、[Issue #29](https://github.com/nishidemasami/20261228test/issues/29)、[PR #20](https://github.com/nishidemasami/20261228test/pull/20)、[全環境の月次費用](monthly-cost.md)、[Issue #23](https://github.com/nishidemasami/20261228test/issues/23)
 
 ## 1. 目的と適用範囲
 
 Terraform の実行に先立ち、AWS 基盤管理者が CloudFormation で state 格納基盤と IAM 実行ロール・権限ポリシーを手動構築する。ここでいう手動構築は、承認済みテンプレートを管理者がコンソールから適用することであり、S3 や IAM の各画面で個別にリソースを作ることではない。Terraform 自身や通常の CI には基盤の作成・変更・削除権限を与えない。
 
-本手順は **検証用の手順案**。IAM 権限の候補は承認済み調査資料に基づくが、AWS 実機での認可確認は未完了である。[PR #20](https://github.com/nishidemasami/20261228test/pull/20) で追加された S3 backend、[バケット用テンプレート](../../terraform/backend/template.yaml)、[初期化スクリプト](../../terraform/backend/init.sh) を使用する。本番適用、新規アプリケーション資源の作成、削除・置換、Terraform 用の GitHub OIDC 有効化は別途承認する。月次費用集計用の GitHub OIDC ロールと保管バケットは 4.6 で分離して扱う。
+本手順は **検証用の手順案**。IAM 権限の候補は承認済み調査資料に基づくが、AWS 実機での認可確認は未完了である。[PR #20](https://github.com/nishidemasami/20261228test/pull/20) で追加された S3 backend、[バケット用テンプレート](../../terraform/backend/template.yaml)、[初期化スクリプト](../../terraform/backend/init.sh) を使用する。本番適用、新規アプリケーション資源の作成、削除・置換は別途承認する。開発環境向けの Terraform 用 GitHub OIDC ロールと state 基盤の構築・検証方針は [Proposal 004](../Proposal/004-terraform-dev-oidc.md) で承認済み（[#29](https://github.com/nishidemasami/20261228test/issues/29) で追跡。CI 専用テンプレートと初回構築権限の差分レビューを経て実施）。月次費用集計用の GitHub OIDC ロールと保管バケットは 4.6 で分離して扱う。
 
 | 構築対象 | 管理単位 | 作成・更新主体 |
 |---|---|---|

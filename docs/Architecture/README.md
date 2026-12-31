@@ -58,4 +58,4 @@ Lambda は入力規則とデータアクセスを別モジュールに分離す�
 
 問い合わせ API の Lambda、呼び出し権限、HTTP API、統合、ルート、ステージ、ドメインの SSM 出力は terraform/api が管理する。DSQL と実行ロールは db スタックから SSM で参照する。api/template.local.yaml はローカル専用。
 
-[Terraform 実行ロールの IAM 権限と検証状況](terraform-iam.md) と、[管理者による CloudFormation 初期構築手順（案）](terraform-bootstrap.md) を参照する。調査は [Proposal 002](../Proposal/002-terraform-iam.md) に基づき、[#14](https://github.com/nishidemasami/20261228test/issues/14) で検証結果と文書化を追跡する。
+[Terraform 実行ロールの IAM 権限と検証状況](terraform-iam.md) と、[管理者による CloudFormation 初期構築手順（案）](terraform-bootstrap.md) を参照する。調査は [Proposal 002](../Proposal/002-terraform-iam.md) に基づき、[#14](https://github.com/nishidemasami/20261228test/issues/14) で検証結果と文書化を追跡する。開発環境の Terraform CI/CD 用 OIDC ロールと state 基盤の構築・検証は [Proposal 004](../Proposal/004-terraform-dev-oidc.md) に基づき、[#29](https://github.com/nishidemasami/20261228test/issues/29) で AWS 管理者（人間）が実施・追跡する。
