@@ -20,6 +20,14 @@ run "api" {
     dsql_endpoint_parameter = "/test/endpoint"
   }
   assert {
+    condition = alltrue([
+      aws_apigatewayv2_api.http.protocol_type == "HTTP",
+      aws_apigatewayv2_stage.default.default_route_settings[0].throttling_rate_limit == 10,
+      aws_apigatewayv2_stage.default.default_route_settings[0].throttling_burst_limit == 100,
+    ])
+    error_message = "Use HTTP API with the approved route limits."
+  }
+  assert {
     condition     = aws_apigatewayv2_route.proxy.route_key == "ANY /{proxy+}" && aws_apigatewayv2_integration.lambda.payload_format_version == "2.0" && aws_apigatewayv2_stage.default.auto_deploy
     error_message = "Check the proxy route, HTTP event version and stage."
   }

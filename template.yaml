@@ -10,11 +10,11 @@ Parameters:
     NoEcho: true
   Rate:
     Type: Number
-    Default: 5
+    Default: 10
     MinValue: 1
   Burst:
     Type: Number
-    Default: 10
+    Default: 100
     MinValue: 1
 Conditions:
   Staging: !Equals [!Ref Stage, stg]

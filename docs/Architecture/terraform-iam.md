@@ -58,8 +58,10 @@ ARN 中の `<account>`、`<region>`、`<api-id>` などは環境ごとの実値�
 |両方。配信の読み取りとデプロイ完了待機| `cloudfront:GetDistribution`, `cloudfront:ListTagsForResource` | `arn:aws:cloudfront::<account>:distribution/<id>` | —。各ルートは自身が管理する配信 ID のみ|
 |両方。配信の既存設定とタグの更新| `cloudfront:UpdateDistribution`, `cloudfront:TagResource`, `cloudfront:UntagResource` | 同じ配信 ARN | —。タグ操作はタグ変更時|
 |両方。配信の新規作成| `cloudfront:CreateDistribution` とタグ付き作成に必要な `cloudfront:TagResource` | 作成は `*`。タグは作成時だけ `arn:aws:cloudfront::<account>:distribution/*` を候補とする | Provider の API 呼び出し名は `CreateDistributionWithTags`。IAM では CreateDistribution と TagResource の組を検証。生成 ID が作成時に未知。新規作成は専用アカウントで期間限定とし、環境タグ条件と作成時タグ認可を検証する|
-|gallery。OAC とキャッシュポリシー取得・更新| `cloudfront:GetOriginAccessControl`, `cloudfront:UpdateOriginAccessControl`, `cloudfront:GetCachePolicy`, `cloudfront:UpdateCachePolicy` | `arn:aws:cloudfront::<account>:origin-access-control/<id>` と `arn:aws:cloudfront::<account>:cache-policy/<id>` を対応する Action ごとに指定 | —。Get は読み取り|
-|gallery。OAC とキャッシュポリシーの新規作成| `cloudfront:CreateOriginAccessControl`, `cloudfront:CreateCachePolicy` | `*` | 生成 ID と ARN による作成時の絞り込みができない。検証アカウント・期間で制限|
+|両方。キャッシュポリシー取得・更新| `cloudfront:GetCachePolicy`, `cloudfront:UpdateCachePolicy` | `arn:aws:cloudfront::<account>:cache-policy/<id>`（gallery は public・static の2件、review は static の1件） | —。Get は読み取り|
+|両方。キャッシュポリシーの新規作成| `cloudfront:CreateCachePolicy` | `*` | 生成 ID と ARN による作成時の絞り込みができない。検証アカウント・期間で制限|
+|gallery。OAC 取得・更新| `cloudfront:GetOriginAccessControl`, `cloudfront:UpdateOriginAccessControl` | `arn:aws:cloudfront::<account>:origin-access-control/<id>` | —。Get は読み取り|
+|gallery。OAC の新規作成| `cloudfront:CreateOriginAccessControl` | `*` | 生成 ID と ARN による作成時の絞り込みができない。検証アカウント・期間で制限|
 |gallery。既存バケットとポリシー取得| `s3:ListBucket`, `s3:GetBucketWebsite`, `s3:GetBucketPolicy` | `arn:aws:s3:::<gallery-bucket>` | `s3:ResourceAccount = <account>` を候補とする。HeadBucket は ListBucket で認可。SDK のリージョン取得も HeadBucket。GetBucketWebsite は Provider が試行し失敗時は警告|
 |gallery。配信用バケットポリシー変更| `s3:PutBucketPolicy` | 同じバケット ARN | `s3:ResourceAccount = <account>` を候補とする。ポリシー中の CloudFront Principal と SourceArn は plan で確認|
 |review。3つの既存オリジン情報を参照| `ssm:GetParameter` | `ReviewWebsiteURL`、`ReviewBucketName`、`ApiGatewayDomain` の実パスに対応する SSM ARN 各1件 | —。各環境の `ssm_paths` を反映。既定入力は String を想定|
@@ -110,7 +112,7 @@ api 配備ロールへ追加する PassRole と呼び出し許可の例。
 }
 ```
 
-review の AWS リソース読み取り部分の例。配備時は表の Distribution 更新権限を加える。
+review の AWS リソース読み取り部分の例。配備時は表の Distribution 更新権限と `cloudfront:UpdateCachePolicy` を加える。
 
 ```json
 {
@@ -120,6 +122,11 @@ review の AWS リソース読み取り部分の例。配備時は表の Distrib
       "Effect": "Allow",
       "Action": ["cloudfront:GetDistribution", "cloudfront:ListTagsForResource"],
       "Resource": "arn:aws:cloudfront::111122223333:distribution/EXAMPLE"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "cloudfront:GetCachePolicy",
+      "Resource": "arn:aws:cloudfront::111122223333:cache-policy/EXAMPLE-STATIC"
     },
     {
       "Effect": "Allow",

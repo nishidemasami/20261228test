@@ -55,6 +55,20 @@ data "aws_ssm_parameter" "origin" {
   }
   name = coalesce(each.value, "/${var.stage}/${var.service_name}/${each.key}")
 }
+resource "aws_cloudfront_cache_policy" "static" {
+  name        = "review-${var.service_name}-${var.stage}-static"
+  min_ttl     = 60
+  default_ttl = 3600
+  max_ttl     = 3600
+  parameters_in_cache_key_and_forwarded_to_origin {
+    enable_accept_encoding_brotli = true
+    enable_accept_encoding_gzip   = true
+    cookies_config { cookie_behavior = "none" }
+    headers_config { header_behavior = "none" }
+    query_strings_config { query_string_behavior = "none" }
+  }
+}
+
 resource "aws_cloudfront_distribution" "review" {
   enabled             = true
   http_version        = "http2and3"
@@ -92,7 +106,7 @@ resource "aws_cloudfront_distribution" "review" {
     viewer_protocol_policy = "redirect-to-https"
     allowed_methods        = ["GET", "HEAD"]
     cached_methods         = ["GET", "HEAD"]
-    cache_policy_id        = "658327ea-f89d-4fab-a63d-7e88639e58f6"
+    cache_policy_id        = aws_cloudfront_cache_policy.static.id
     compress               = true
   }
   ordered_cache_behavior {
