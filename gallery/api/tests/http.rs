@@ -336,3 +336,32 @@ async fn body_limit_and_read_after_write() {
         check(&fresh, 200, json!([data]));
     }
 }
+
+#[tokio::test]
+async fn submission_trim_rejects_before_factory_and_preserves_text() {
+    for key in ["title", "credit", "note", "code", "text"] {
+        let mut input = event(if key == "text" { COMMENT } else { WORK });
+        let mut data = event(input["body"].as_str().unwrap());
+        data[key] = json!("\u{feff}");
+        input["body"] = json!(data.to_string());
+        rejected(input, 400).await;
+    }
+    let mut input = event(WORK);
+    let mut data = event(input["body"].as_str().unwrap());
+    data["source"] = json!("\u{85}https://example.org/");
+    input["body"] = json!(data.to_string());
+    rejected(input.clone(), 400).await;
+    data["source"] = json!("\u{feff} HTTPS://EXAMPLE.ORG/ \u{feff}");
+    data["title"] = json!("\u{85}");
+    data["code"] = json!("\u{feff} x \u{feff}");
+    input["body"] = json!(data.to_string());
+    let (reply, ops) = run(input, vec![json!({})], 0).await;
+    check(&reply, 201, json!({"id":NEW}));
+    let payload = &ops[0].1["Item"]["payload"]["M"];
+    assert_eq!(payload["title"]["S"], data["title"]);
+    assert_eq!(payload["code"]["S"], data["code"]);
+    assert_eq!(payload["source"]["S"], "https://example.org/");
+    let mut auth = event(WORK);
+    auth["requestContext"]["authorizer"]["jwt"]["claims"]["sub"] = json!("\u{85}");
+    rejected(auth, 401).await;
+}

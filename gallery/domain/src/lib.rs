@@ -202,12 +202,24 @@ pub fn issue_id(ms: u64) -> Option<String> {
     (ms < 10_000_000_000_000).then(|| format!("{ms:013}-{}", Uuid::new_v4()))
 }
 
+/// ECMAScript String.prototype.trim の WhiteSpace と LineTerminator。
+/// Rust の str::trim と異なり U+0085 を残し、U+FEFF を取り除く。
+fn trim_submission(value: &str) -> &str {
+    value.trim_matches(|c| {
+        matches!(c,
+            '\u{0009}'..='\u{000d}' | ' ' | '\u{00a0}' | '\u{1680}' |
+            '\u{2000}'..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' |
+            '\u{205f}' | '\u{3000}' | '\u{feff}'
+        )
+    })
+}
+
 fn field(value: &str, max: usize) -> bool {
-    !value.trim().is_empty() && value.encode_utf16().count() <= max
+    !trim_submission(value).is_empty() && value.encode_utf16().count() <= max
 }
 
 fn source(input: &str) -> Option<String> {
-    let input = input.trim();
+    let input = trim_submission(input);
     if !input.get(..8)?.eq_ignore_ascii_case("https://") {
         return None;
     }
@@ -245,6 +257,31 @@ impl Comment {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ecmascript_trim_boundaries() {
+        let spaces = "\t\n\u{b}\u{c}\r \u{a0}\u{1680}\u{2000}\u{2001}\u{2002}\u{2003}\u{2004}\u{2005}\u{2006}\u{2007}\u{2008}\u{2009}\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}\u{feff}";
+        for c in spaces.chars() {
+            assert!(!field(&c.to_string(), 1));
+            assert_eq!(trim_submission(&format!("{c}a{c}b{c}")), format!("a{c}b"));
+            assert_eq!(
+                source(&format!("{c}HTTPS://EXAMPLE.ORG/{c}")).as_deref(),
+                Some("https://example.org/")
+            );
+        }
+        for c in [
+            '\u{8}', '\u{e}', '\u{85}', '\u{180e}', '\u{1fff}', '\u{200b}', '\u{2027}', '\u{202a}',
+            '\u{2060}', '\u{fefe}', '\u{ff00}',
+        ] {
+            assert!(field(&c.to_string(), 1));
+        }
+        assert!(source("\u{85}https://example.org/").is_none());
+        assert_eq!(
+            source("https://example.org/\u{85}").as_deref(),
+            Some("https://example.org/%C2%85")
+        );
+        assert!(!field("\u{feff}a", 1));
+    }
+
     #[test]
     fn normalized_length() {
         assert_eq!(
