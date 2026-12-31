@@ -12,4 +12,4 @@
 
 担当・期限は未定。
 
-- CloudFront 移行の運用確認は対象環境の有無を確認し、既存配信があれば Retain・import 後の plan と疎通を記録する。[003](../Proposal/003-gallery-rust.md) で Rust 再実装を計画。[設計案](../Architecture/003-gallery-rust.md) の #6・#8 をレビューし、#7・#9 の選択と提案・設計の順次承認後に製造する。既存資産保持と新設 STG は別に検証する。
+- CloudFront 移行の運用確認は対象環境の有無を確認し、既存配信があれば Retain・import 後の plan と疎通を記録する。[003](../Proposal/003-gallery-rust.md) は採用済み。[設計003](../Architecture/003-gallery-rust.md) の A 共通基盤をレビュー後、B 配備定義・C API/DB・D 登録・E 画面を並行実装。C/E で #6～#9 と拒否時の Repository 生成0回を検証する。既存資産保持と新設 STG は別に検証する。

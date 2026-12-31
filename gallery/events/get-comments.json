@@ -1,0 +1,16 @@
+{
+  "version": "2.0",
+  "routeKey": "GET /api/works/{id}/comments",
+  "rawPath": "/api/works/1798700400000-12345678-abcd-4000-8000-0123456789ab/comments",
+  "requestContext": {
+    "routeKey": "GET /api/works/{id}/comments",
+    "http": {
+      "method": "GET",
+      "path": "/api/works/1798700400000-12345678-abcd-4000-8000-0123456789ab/comments"
+    }
+  },
+  "isBase64Encoded": false,
+  "pathParameters": {
+    "id": "1798700400000-12345678-abcd-4000-8000-0123456789ab"
+  }
+}

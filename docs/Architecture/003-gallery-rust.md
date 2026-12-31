@@ -1,9 +1,14 @@
 ---
-Status: draft
+Status: Approve
 ---
-# 003 ギャラリー API 基本設計案
+# 003 ギャラリー API 基本設計
 
-[要件](../Requirements/プログラ魅.md) → [提案003](../Proposal/003-gallery-rust.md) → 本書。Rust のみ選択済み。提案承認前の事前レビュー資料であり、承認後に再審査する。製造開始には設計承認が必要。
+[要件](../Requirements/プログラ魅.md) → [提案003](../Proposal/003-gallery-rust.md) → 本書。
+
+## 判断履歴
+
+- 2026-12-31 所有者が [PR #27](https://github.com/nishidemasami/20261228test/pull/27) の承認・マージを明言し、実装に向けて Repository の new をルート判定後にするよう依頼。同 PR の提案採用を確認し、同梱の基本設計を承認済み（Approve）として製造を開始。追加指示を以下の生成順に反映。
+- #6 は強整合読み取りと3540秒の期限を採用。#7・#9 は個別の選択回答なし。推奨案（正規化後500 ASCII 文字以内の HTTPS URL、その他の長さは UTF-16 単位）を実装前提と解釈し、C/E で共通例を照合する。
 
 ## 責務と互換性
 
@@ -22,7 +27,7 @@ POST は Bearer を Gateway が Pool の issuer、Client の audience、署名�
 - TABLE の pk と id は S。作品は pk=works、コメントは pk=親作品ID。author は検証済み sub の S、payload は各公開欄だけの M（各値 S）。一覧は基表で pk 一致、ScanIndexForward=false、Limit=30、ProjectionExpression は id, payload のみ。公開型に復元して id と各欄を同階層で返し、既存行に新規入力制限を遡及しない。
 - #8 は発行・受信とも UNIX ミリ秒と小文字 UUID v4。コメント両経路で pathParameters.id を共通型で全文照合する。規則は `^[0-9]{13}-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`。欠落、桁違い、36個の a、区切り移動、大文字、版・variant 違いは DB 呼出し0で400（POST は認証後）。正形式の未登録と登録済みで表の差を確認する。
 
-## #6 保存から1時間の上限案
+## #6 保存から1時間の上限
 
 T は PutItem 成功時点。201 到着時刻やキャッシュ格納時刻で延長しない。作品とコメント双方の基表 Query は ConsistentRead=true。読取開始 R が T 以降なら保存済み行を反映する（最新30件の範囲内）。保存と競合した旧結果は R ≤ T なので、R 起算で打ち切れば T+3600秒を超えない。
 
@@ -31,7 +36,7 @@ T は PutItem 成功時点。201 到着時刻やキャッシュ格納時刻で�
 3. 両一覧で空・非空、保存直後の miss、R<T の遅延応答、hit、T+3599/3600/3601秒、時刻欠落、オリジン障害を模擬。期限後に古い本文を表示しないこと、保存後の再 Query と新しい行を確認。許可後の STG で直通と配信の Date、Age、E、X-Cache、読取時間と画面の消去時刻を照合し、余裕超過や stale 配信なら切替を止める。
 4. 同じ読取量なら結果整合の約2倍の読み取り単位。例として4 KiB 分の Query 1万回は概算5000→10000単位。親確認は従来から強整合。月次差額は各案のミス回数×平均消費単位の差に対象地域の単価を掛け、追加の Gateway・Lambda 費も加える。実測は ConsumedCapacity、ヒット率、429、請求で比較する。実額は未測定。
 
-## 所有者判断待ち
+## URL と文字数の実装前提・代替案
 
 |対象|推奨案|代替案と検証|
 |---|---|---|
@@ -53,8 +58,20 @@ Signup と InvokeSignup は Staging 条件、Pool の PreSignUp と SourceArn �
 |---|---|---|
 |A 共通|設計承認後。1担当が Cargo.toml、各 manifest、Cargo.lock、trait、イベント例、バイナリ名を固定。uuid v4、AWS SDK、URL 依存を集約|cargo fmt -- --check、cargo check --workspace --locked、cargo clippy --all-targets --all-features -- -D warnings、問い合わせ回帰|
 |B インフラ|A 後。SAM、Makefile、配信モック、README と旧パス案内|sam validate --lint、terraform/gallery の terraform test、C/D 後 sam build で2成果物|
-|C API・ドメイン・DB|A 後。4経路、#6・#8、旧行 fixture。#7・#9 は決定後に確定|認証偽装、全状態、31件降順、公開欄、DB 呼出しと保存内容をテスト|
+|C API・ドメイン・DB|A 後。4経路、#6・#8、旧行 fixture。#7・#9 は推奨案に基づき E と照合|認証偽装、全状態、31件降順、公開欄、DB 呼出しと保存内容をテスト|
 |D PreSignUp|A 後。専用 crate とイベント試験|許可・拒否・空・大小文字・無変更返却、B と prod 条件確認|
 |E 画面・回帰|A 後に共通例で並行。main マージ済みの #26（useGallery.ts）を上記契約へ更新。B/C/D 後に結合|cargo fmt -- --check、cargo clippy --all-targets --all-features -- -D warnings、cargo test --workspace --locked、SAM ローカル HTTP と DB 代替、frontend lint/build、bash frontend/tests/browser.sh。[PR #25](https://github.com/nishidemasami/20261228test/pull/25) の401・下書き破棄・送信中保護・429保持と #26 の期限・復帰を再検証|
 
 B/C/D/E は並行可能。依存追加は A 担当に集約。担当者・期限は未定。実環境試験と移行判断は結合結果のレビュー後に分ける。
+
+## PR A からの引き継ぎ
+
+- A がルートと各 crate の Cargo.toml、Cargo.lock、[イベント例](../../gallery/events/) を管理する。B は template.yaml、Makefile、terraform/gallery、README を担当。Service は `cargo build --locked -p gallery-api --bin gallery-api`、Signup は `cargo build --locked -p gallery-signup --bin gallery-signup` に対象と release 指定を追加し、別々の bootstrap にする。A 時点の main は失敗終了する予約用であり、C/D 接続前の配備は禁止。
+- C は gallery/api/src、gallery/domain/src、gallery/dynamodb/src と各 tests を担当。[domain](../../gallery/domain/src/lib.rs) の Repository は list_works、list_comments、work_exists、save。公開行は `Published<Work>` / `Published<Comment>`、保存は Publication と id・author を分離。Unavailable は HTTP 503 に変換する。時計と ID 発行器は C の execute に注入する。
+- D は gallery/signup/src、gallery/signup/tests で pre-signup.json を使い、未知欄も含めて元イベントの同一性を検証する。E は frontend と結合試験を担当。get-works、post-works、get-comments、post-comments の JSON を C と共有する。例の claims は Gateway 通過後を模した値であり、外部 HTTP の認証を代替しない。
+
+### C の生成順と受入試験
+
+1. Lambda 実行環境ごとに SDK 設定と gallery_dynamodb::Client を一度だけ用意する。初期化時に Repository を作らない。各イベントを [gallery_api::dispatch](../../gallery/api/src/lib.rs) に渡す。トップレベルと requestContext の routeKey が双方ある場合は一致を要求し（片方省略時は設定側の値を採用）、requestContext.http.method と routeKey が対応しない場合や欠落・未知の経路は404。POST のみ JWT を確認し、失敗なら401（公開 GET は authorizer に依存しない）。
+2. validate(route, event) で ID・本文・各欄をすべて検証し、失敗は Err(400)、DB 不要なら Ok(Plan::Reply(response))、DB が必要な場合だけ Ok(Plan::Database(command)) を返す。検証済みコマンドに対象処理と引数を含める。factory は `|| DynamoRepository::new(client.clone(), table.clone())` のように渡す（具象型は C が実装）。execute(command, repository) で初めて DB にアクセスする。コメント投稿の親確認と保存は同じインスタンスを使う。
+3. [dispatch テスト](../../gallery/api/tests/dispatch.rs) は入力検証を代役で試す。C は本物の validate と計数用 factory・Repository をつないで再試験する。未定義、認証失敗、ID 不備、本文・各欄不備、DB 不要なら生成・DB とも0回。各正常系は生成1回。コメント投稿は親なしなら確認1回・保存0回、親ありなら確認1回・保存1回。DB 障害時も再生成しない。

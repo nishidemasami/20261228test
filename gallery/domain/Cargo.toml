@@ -1,0 +1,11 @@
+[package]
+name = "gallery-domain"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+
+[dependencies]
+async-trait.workspace = true
+url.workspace = true
+thiserror.workspace = true
+uuid = { workspace = true, features = ["v4"] }

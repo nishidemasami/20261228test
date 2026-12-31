@@ -1,0 +1,13 @@
+[package]
+name = "gallery-dynamodb"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+
+[dependencies]
+gallery-domain.workspace = true
+aws-sdk-dynamodb.workspace = true
+async-trait.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

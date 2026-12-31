@@ -1,0 +1,22 @@
+{
+  "version": "2.0",
+  "routeKey": "POST /api/works",
+  "rawPath": "/api/works",
+  "requestContext": {
+    "routeKey": "POST /api/works",
+    "http": {
+      "method": "POST",
+      "path": "/api/works"
+    },
+    "authorizer": {
+      "jwt": {
+        "claims": {
+          "token_use": "access",
+          "sub": "fixture-user"
+        }
+      }
+    }
+  },
+  "isBase64Encoded": false,
+  "body": "{\"title\": \"例\", \"source\": \"https://example.org/\", \"code\": \"// 例\", \"credit\": \"作者\", \"note\": \"解説\", \"theme\": \"ink\"}"
+}
