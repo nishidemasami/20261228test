@@ -4,6 +4,7 @@ Parameters:
   ServiceName:
     Type: String
     AllowedPattern: '[a-z][a-z0-9-]*'
+    ConstraintDescription: Use lowercase letters, digits, and hyphens starting with a letter.
   Stage:
     Type: String
     AllowedValues: [develop, release]
@@ -13,24 +14,31 @@ Parameters:
   StateBucketName:
     Type: String
     AllowedPattern: '[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]'
+    ConstraintDescription: Specify the physical S3 state bucket name (not an ARN).
   OperatorRoleArn:
     Type: String
-    AllowedPattern: 'arn:aws:iam::[0-9]{12}:role/[a-zA-Z0-9_+=,.@/-]+'
+    AllowedPattern: 'arn:aws:iam::[0-9]{12}:role/([A-Za-z0-9_+=,.@-]+/)*[A-Za-z0-9_+=,.@-]+'
+    ConstraintDescription: Specify an IAM role ARN (not an STS assumed-role ARN) without wildcards.
   DistributionArn:
     Type: String
     AllowedPattern: 'arn:aws:cloudfront::[0-9]{12}:distribution/[A-Za-z0-9]+'
+    ConstraintDescription: Specify a CloudFront distribution ARN without wildcards.
   OriginAccessControlArn:
     Type: String
     AllowedPattern: 'arn:aws:cloudfront::[0-9]{12}:origin-access-control/[A-Za-z0-9]+'
+    ConstraintDescription: Specify a CloudFront Origin Access Control ARN without wildcards.
   PublicCachePolicyArn:
     Type: String
     AllowedPattern: 'arn:aws:cloudfront::[0-9]{12}:cache-policy/[A-Za-z0-9-]+'
+    ConstraintDescription: Specify a CloudFront cache policy ARN without wildcards.
   StaticCachePolicyArn:
     Type: String
     AllowedPattern: 'arn:aws:cloudfront::[0-9]{12}:cache-policy/[A-Za-z0-9-]+'
+    ConstraintDescription: Specify a CloudFront cache policy ARN without wildcards.
   ContentBucketName:
     Type: String
     AllowedPattern: '[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]'
+    ConstraintDescription: Specify the physical S3 content bucket name (not an ARN).
 Rules:
   DistinctBuckets:
     Assertions:

@@ -31,7 +31,7 @@ state バケットを配信用バケットや月次費用保管バケットと�
 | 管理者 | CloudFormation の操作、テンプレート記載の S3 / SSM / IAM 作成・更新を許可された管理者または専用 CloudFormation サービスロール |
 | 引き受け元 | ルート・用途ごとに承認された既存フェデレーション IAM Role ARN（STS の assumed-role ARN ではない） |
 | api | Lambda 関数 ARN、既存 Lambda 実行ロール ARN、HTTP API・統合・ルート・ステージの管理 ARN、入力・出力 SSM ARN、タグ操作対象 ARN |
-| gallery | Distribution、OAC、キャッシュポリシー（public・static）の ARN、配信用 S3 バケット ARN |
+| gallery | Distribution、OAC、キャッシュポリシー（public・static）の ARN、配信用 S3 バケット名（物理名・ARN） |
 | review | Distribution ARN、キャッシュポリシー（static）の ARN、実際の ssm_paths に対応する3つの SSM ARN |
 | backend | 新規か既存か、既存 state の格納先・キー、移行の要否 |
 | 月次費用（請求アカウント） | 請求参照アカウント ID、保管リージョン、既存 GitHub OIDC Provider ARN、明細保管用 S3 バケット名（英小文字・数字・ハイフン・公開可能な命名）、Project コスト配分タグ値 |
@@ -114,7 +114,7 @@ TLS を強制するバケットポリシー、S3 データイベント監査、�
 | EnableLambdaAddPermission | 必要な場合のみ true（既定 false）。SourceArn を plan で確認する |
 | EnableTagUpdates | タグ操作を承認した場合のみ true（既定 false） |
 
-両フラグは apply ロールだけで有効。タグ読み取りは常に含む。
+両フラグは apply ロールだけで有効であり、CloudFormation の Rules で Mode が apply 以外のときの true 指定を拒否する。タグ読み取りは常に含む。
 
 ssm:DescribeParameters はリソース単位に限定できないためリージョンを絞っている。同一リージョン内のメタデータ可視性が残る。apigateway:DELETE はタグ管理 ARN に限り、API 本体や子リソースの削除許可ではない。CORS などの削除に追加 API が必要な場合は例外レビューする。SSM パラメーターに SecureString を採用する場合は別設計が必要。
 
@@ -131,7 +131,7 @@ ssm:DescribeParameters はリソース単位に限定できないためリージ
 
 CloudFormation の Rules で ContentBucketName と StateBucketName の同一指定を拒否する。
 
-配信用バケット ARN は StateBucket の ARN と異なることを必ず確認する。PutBucketPolicy の変更内容をレビューし、CloudFront の対象 Distribution のみを許可する OAC 用ポリシーと一致させる。成果物アップロードやキャッシュ無効化は配信ジョブの別ロールで扱う。既存環境へ新規に `static` キャッシュポリシーを作成する場合は、[移行手順](../../terraform/README.md) に沿って一時的な `cloudfront:CreateCachePolicy`（`Resource: '*'`）を別承認し、作成後に実 ARN へ絞る。
+配信用バケット名（ContentBucketName）は StateBucket の物理名（StateBucketName）と異なることを必ず確認する。PutBucketPolicy の変更内容をレビューし、CloudFront の対象 Distribution のみを許可する OAC 用ポリシーと一致させる。成果物アップロードやキャッシュ無効化は配信ジョブの別ロールで扱う。既存環境へ新規に `static` キャッシュポリシーを作成する場合は、[移行手順](../../terraform/README.md) に沿って一時的な `cloudfront:CreateCachePolicy`（`Resource: '*'`）を別承認し、作成後に実 ARN へ絞る。
 
 ### 4.4 review 用 Workload ポリシー
 

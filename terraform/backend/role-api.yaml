@@ -4,6 +4,7 @@ Parameters:
   ServiceName:
     Type: String
     AllowedPattern: '[a-z][a-z0-9-]*'
+    ConstraintDescription: Use lowercase letters, digits, and hyphens starting with a letter.
   Stage:
     Type: String
     AllowedValues: [develop, release]
@@ -13,42 +14,55 @@ Parameters:
   StateBucketName:
     Type: String
     AllowedPattern: '[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]'
+    ConstraintDescription: Specify the physical S3 state bucket name (not an ARN).
   OperatorRoleArn:
     Type: String
-    AllowedPattern: 'arn:aws:iam::[0-9]{12}:role/[a-zA-Z0-9_+=,.@/-]+'
+    AllowedPattern: 'arn:aws:iam::[0-9]{12}:role/([A-Za-z0-9_+=,.@-]+/)*[A-Za-z0-9_+=,.@-]+'
+    ConstraintDescription: Specify an IAM role ARN (not an STS assumed-role ARN) without wildcards.
   LambdaFunctionArn:
     Type: String
     AllowedPattern: 'arn:aws:lambda:[a-z0-9-]+:[0-9]{12}:function:[A-Za-z0-9_-]+'
+    ConstraintDescription: Specify a Lambda function ARN in the commercial AWS partition without wildcards.
   HttpApiArn:
     Type: String
     AllowedPattern: 'arn:aws:apigateway:[a-z0-9-]+::/apis/[a-z0-9]+'
+    ConstraintDescription: Specify an API Gateway v2 HTTP API management ARN (/apis/<api-id>).
   IntegrationArn:
     Type: String
     AllowedPattern: 'arn:aws:apigateway:[a-z0-9-]+::/apis/[a-z0-9]+/integrations/[a-z0-9]+'
+    ConstraintDescription: Specify an API Gateway v2 integration management ARN (/apis/<api-id>/integrations/<integration-id>).
   RouteArn:
     Type: String
     AllowedPattern: 'arn:aws:apigateway:[a-z0-9-]+::/apis/[a-z0-9]+/routes/[a-z0-9]+'
+    ConstraintDescription: Specify an API Gateway v2 route management ARN (/apis/<api-id>/routes/<route-id>).
   StageArn:
     Type: String
     AllowedPattern: 'arn:aws:apigateway:[a-z0-9-]+::/apis/[a-z0-9]+/stages/\$default'
+    ConstraintDescription: Specify the API Gateway v2 $default stage management ARN (/apis/<api-id>/stages/$default).
   ApiTagsArn:
     Type: String
-    AllowedPattern: 'arn:aws:apigateway:[a-z0-9-]+::/tags/[A-Za-z0-9%._:/$-]+'
+    AllowedPattern: 'arn:aws:apigateway:[a-z0-9-]+::/tags/arn%3[Aa]aws%3[Aa]apigateway%3[Aa][a-z0-9-]+%3[Aa]%3[Aa]%2[Ff]apis%2[Ff][a-z0-9]+'
+    ConstraintDescription: Specify the API Gateway tags ARN containing the URL-encoded HTTP API management ARN.
   StageTagsArn:
     Type: String
-    AllowedPattern: 'arn:aws:apigateway:[a-z0-9-]+::/tags/[A-Za-z0-9%._:/$-]+'
+    AllowedPattern: 'arn:aws:apigateway:[a-z0-9-]+::/tags/arn%3[Aa]aws%3[Aa]apigateway%3[Aa][a-z0-9-]+%3[Aa]%3[Aa]%2[Ff]apis%2[Ff][a-z0-9]+%2[Ff]stages%2[Ff]%24default'
+    ConstraintDescription: Specify the API Gateway tags ARN containing the URL-encoded $default stage management ARN.
   DbConnectLambdaRoleParameterArn:
     Type: String
     AllowedPattern: 'arn:aws:ssm:[a-z0-9-]+:[0-9]{12}:parameter/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*'
+    ConstraintDescription: Specify an SSM parameter ARN without a duplicate slash after parameter/.
   DsqlEndpointParameterArn:
     Type: String
     AllowedPattern: 'arn:aws:ssm:[a-z0-9-]+:[0-9]{12}:parameter/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*'
+    ConstraintDescription: Specify an SSM parameter ARN without a duplicate slash after parameter/.
   ApiGatewayDomainParameterArn:
     Type: String
     AllowedPattern: 'arn:aws:ssm:[a-z0-9-]+:[0-9]{12}:parameter/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*'
+    ConstraintDescription: Specify an SSM parameter ARN without a duplicate slash after parameter/.
   LambdaExecutionRoleArn:
     Type: String
-    AllowedPattern: 'arn:aws:iam::[0-9]{12}:role/[a-zA-Z0-9_+=,.@/-]+'
+    AllowedPattern: 'arn:aws:iam::[0-9]{12}:role/([A-Za-z0-9_+=,.@-]+/)*[A-Za-z0-9_+=,.@-]+'
+    ConstraintDescription: Specify an existing IAM role ARN for Lambda execution without wildcards.
   EnableLambdaAddPermission:
     Type: String
     AllowedValues: ['true', 'false']
@@ -57,6 +71,14 @@ Parameters:
     Type: String
     AllowedValues: ['true', 'false']
     Default: 'false'
+Rules:
+  ApplyOnlyOptions:
+    RuleCondition: !Not [!Equals [!Ref Mode, apply]]
+    Assertions:
+      - Assert: !Equals [!Ref EnableLambdaAddPermission, 'false']
+        AssertDescription: EnableLambdaAddPermission can only be true when Mode is apply.
+      - Assert: !Equals [!Ref EnableTagUpdates, 'false']
+        AssertDescription: EnableTagUpdates can only be true when Mode is apply.
 Conditions:
   IsApply: !Equals [!Ref Mode, apply]
   CanAddLambdaPermission: !And
