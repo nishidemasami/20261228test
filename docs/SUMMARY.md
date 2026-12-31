@@ -1,7 +1,7 @@
 # 目次
 
 - [資料の扱い](README.md)
-- [一次要件](raw/プログラ魅.md)
+- [一次要件](Requirements/プログラ魅.md)
 - [Proposal の運用](Proposal/README.md)
   - [提案テンプレート](Proposal/template.md)
   - [001 全環境の月次費用通知](Proposal/001-cost.md)
