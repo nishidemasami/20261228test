@@ -34,7 +34,7 @@ terraform -chdir=terraform/gallery validate
 terraform -chdir=terraform/gallery test
 ```
 
-C/D 接続後、Lambda と glibc を合わせるため x86_64 の Amazon Linux 2023 に Rust、C/C++ コンパイラ、CMake、GNU Make と SAM CLI を用意し、クリーンな作業ツリーで実行します。
+C/D 接続後、Lambda と glibc を合わせるため x86_64 の Amazon Linux 2023 に Rust、C/C++ コンパイラ、CMake、GNU Make、binutils（readelf）、awk、file と SAM CLI を用意し、クリーンな作業ツリーで実行します。
 
 ```sh
 sam build --build-in-source &&
@@ -42,6 +42,8 @@ test -x .aws-sam/build/Service/bootstrap &&
 test -x .aws-sam/build/Signup/bootstrap &&
 file .aws-sam/build/{Service,Signup}/bootstrap
 ```
+
+Makefile は各バイナリをコピーする前に GLIBC の要求バージョンを検査します。2.34 を超える場合（例として Debian 13 でリンクした GLIBC_2.38）、検査不能の場合はビルドを停止します。別環境の target や過去の bootstrap を再利用せず、AL2023 の新しい作業ツリーで再ビルドしてください。検査は共有ライブラリの有無やハンドラの起動までは保証しません。
 
 Service は gallery-api、Signup は gallery-signup の release 版です。両方が Linux x86_64 ELF であることを確認し、gallery/events と DB 代替で4経路、登録許可・拒否を検証します。Gateway の認証・制限は別途 STG で確認します。
 
