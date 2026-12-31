@@ -1,5 +1,7 @@
 # CloudFront の管理移行
 
+既存環境の差分ゼロ移管には費用対策導入前の `c95180d` の定義を使用する。移管完了後に現行定義で別途 plan し、gallery・review の静的配信用ポリシー作成と関連付け、api のステージ制限更新を確認する。review にも CachePolicy の作成・取得・更新権限が必要。ギャラリーの既存 SAM スタックは Rate=10、Burst=100 を明示し、旧 Lambda の成果物を保持して変更セットを確認する。
+
 配信サービスは CloudFront のままです。api、gallery、review は独立した Terraform ルートです。AWS_REGION は既存バケットと SSM のリージョンに合わせ、環境・ルートごとに別の state を使います。Rust API とそのドメイン出力は api、バケット本体と DSQL 関連の SSM は既存スタックが管理します。
 
 環境・ルート別の実行権限と検証状況は [Terraform IAM](../docs/Architecture/terraform-iam.md) を参照してください。

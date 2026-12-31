@@ -10,12 +10,12 @@ Parameters:
     NoEcho: true
   Rate:
     Type: Number
-    Default: 5
-    MinValue: 1
+    Default: 10
+    AllowedValues: [10]
   Burst:
     Type: Number
-    Default: 10
-    MinValue: 1
+    Default: 100
+    AllowedValues: [100]
 Conditions:
   Staging: !Equals [!Ref Stage, stg]
 Resources:

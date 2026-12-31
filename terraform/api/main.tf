@@ -90,7 +90,11 @@ resource "aws_apigatewayv2_stage" "default" {
   api_id      = aws_apigatewayv2_api.http.id
   name        = "$default"
   auto_deploy = true
-  tags        = merge(var.tags, var.preserve_sam_tags ? { "httpapi:createdBy" = "SAM" } : {})
+  default_route_settings {
+    throttling_rate_limit  = 10
+    throttling_burst_limit = 100
+  }
+  tags = merge(var.tags, var.preserve_sam_tags ? { "httpapi:createdBy" = "SAM" } : {})
 }
 resource "aws_ssm_parameter" "domain" {
   name        = "/${var.stage}/${var.service_name}/api/ApiGatewayDomain"

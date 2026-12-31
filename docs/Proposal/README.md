@@ -9,6 +9,6 @@
 |aprove|採用済み|設計と Issue に反映し、実施結果を確認する|
 |done|完了|設計・成果物・完了条件の証跡を残す。後続変更は新しい提案にする|
 
-[001 費用異常の通知](001-cost.md) は検討中。
+[001 全環境の月次費用通知](001-cost.md) は採用済み。実装・運用確認は [#23](https://github.com/nishidemasami/20261228test/issues/23)。
 
 [002 Terraform 実行ロールに必要な IAM 権限を文書化する](002-terraform-iam.md) は採用済み。実施タスクは [#14](https://github.com/nishidemasami/20261228test/issues/14)。

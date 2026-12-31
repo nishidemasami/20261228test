@@ -5,6 +5,10 @@ mock_provider "aws" {
 }
 run "review" {
   assert {
+    condition     = aws_cloudfront_cache_policy.static.min_ttl == 60 && aws_cloudfront_cache_policy.static.max_ttl == 3600
+    error_message = "Static assets require a 60 second minimum and a one hour maximum."
+  }
+  assert {
     condition     = data.aws_ssm_parameter.origin["api/ApiGatewayDomain"].name == "/develop/example/api/ApiGatewayDomain"
     error_message = "Use the stage and service name for omitted paths."
   }

@@ -6,6 +6,10 @@ run "gallery" {
     api_domain = "example.execute-api.ap-northeast-1.amazonaws.com"
   }
   assert {
+    condition     = aws_cloudfront_cache_policy.static.min_ttl == 60 && aws_cloudfront_cache_policy.static.max_ttl == 3600
+    error_message = "Static assets require a 60 second minimum and a one hour maximum."
+  }
+  assert {
     condition     = aws_cloudfront_distribution.site.ordered_cache_behavior[0].path_pattern == "/api/*" && aws_cloudfront_distribution.site.ordered_cache_behavior[0].viewer_protocol_policy == "https-only" && contains(aws_cloudfront_distribution.site.ordered_cache_behavior[0].allowed_methods, "POST") && !contains(aws_cloudfront_distribution.site.ordered_cache_behavior[0].cached_methods, "POST")
     error_message = "API writes require HTTPS and must not be cached."
   }

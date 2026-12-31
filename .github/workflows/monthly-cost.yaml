@@ -1,0 +1,62 @@
+name: Monthly AWS cost
+on:
+  schedule:
+    - cron: '17 3 5 * *'
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: write
+  pull-requests: write
+
+concurrency: monthly-cost
+
+jobs:
+  report:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Collect the previous UTC month
+        env:
+          AWS_ROLE_ARN: ${{ secrets.COST_ROLE_ARN }}
+          AWS_REGION: ${{ vars.COST_REGION }}
+          COST_BUCKET: ${{ vars.COST_BUCKET }}
+          COST_PROJECT: ${{ vars.COST_PROJECT }}
+        run: |
+          set -euo pipefail
+          : "${AWS_ROLE_ARN:?}" "${AWS_REGION:?}"
+          export AWS_WEB_IDENTITY_TOKEN_FILE="$RUNNER_TEMP/cost-token"
+          trap 'rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"' EXIT
+          umask 077
+          curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" |
+            jq -er '.value' > "$AWS_WEB_IDENTITY_TOKEN_FILE"
+          python3 scripts/monthly_cost.py
+      - name: Open one notification per month
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          month=$(date -u -d "$(date -u +%Y-%m-01) -1 month" +%Y-%m)
+          file="docs/cost/$month.md"
+          branch="cost/$month"
+          git add -- "$file"
+          if git diff --cached --quiet; then exit 0; fi
+          gh auth setup-git
+          git switch -c "$branch"
+          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "$month AWS 月次費用" -- "$file"
+          if git ls-remote --exit-code origin "refs/heads/$branch" > /dev/null; then
+            git fetch origin "$branch"
+            git diff --exit-code FETCH_HEAD HEAD -- "$file"
+          else
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+          existing=$(gh pr list --base main --head "$branch" --state all --json number --jq 'length')
+          if [ "$existing" = 0 ]; then
+            gh pr create --base main --head "$branch" --title "$month AWS 月次費用" \
+              --body "全環境の月次費用を集計しました。変更ファイルのリンクから明細を確認してください。"
+          fi
