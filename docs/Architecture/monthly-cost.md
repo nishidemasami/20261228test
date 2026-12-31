@@ -6,7 +6,7 @@
 
 1. 全環境を参照できる請求アカウントで Cost Explorer とコスト配分タグ Project、Environment を有効にする。対象に共通の Project 値と develop、release、stg、prod のいずれかを付ける。対象外サービス、タグ付与前の期間、Project のない料金は集計から漏れるため請求内訳と照合する。Environment が不明な料金は未分類に含める。
 2. 専用 S3 バケットで公開アクセスを全面的にブロックする。閲覧者に monthly/ 配下の読み取りとコンソール参照権限を付与する。バケット名は公開可能なものを使う。署名付き URL や金額を公開 PR に載せない。
-3. GitHub OIDC の aud を sts.amazonaws.com、sub を repo:nishidemasami/20261228test:ref:refs/heads/main に限定する。実行ロールに ce:GetCostAndUsage と当該バケットの monthly/* への s3:PutObject を許可する。専用の暗号化キーを使う場合は必要な暗号化権限を付ける。
+3. GitHub OIDC の aud を sts.amazonaws.com、sub を repo:nishidemasami/20261228test:ref:refs/heads/main に限定する。実行ロールに ce:GetCostAndUsage と当該バケットの monthly/* への s3:PutObject を許可する。専用の暗号化キーを使う場合は必要な暗号化権限を付ける。バケットとロールの CloudFormation 構築例は[初期構築手順の 4.6](terraform-bootstrap.md#46-月次費用集計用ロールgithub-oidcと保管バケット)を参照する。
 4. Actions secret に COST_ROLE_ARN、Variables に COST_PROJECT（Project の値）、COST_BUCKET（英小文字・数字・ハイフン）、COST_REGION（保管リージョン）を設定する。Actions の PR 作成と cost/* への書き込みを許可する。
 5. main から手動実行し、明細の対象月・各環境・合計と請求内訳を照合する。PR のリンクを閲覧者が開けること、匿名アクセスが拒否されることを確認する。
 

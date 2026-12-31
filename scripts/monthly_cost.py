@@ -59,8 +59,14 @@ def main():
     month = period["Start"][:7]
     bucket = os.environ["COST_BUCKET"]
     project = os.environ["COST_PROJECT"]
-    if not project.strip() or not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,61}[a-z0-9]", bucket):
-        raise ValueError("Configure COST_PROJECT and a DNS-safe COST_BUCKET")
+    region = os.environ["AWS_REGION"]
+    if (
+        not project
+        or project != project.strip()
+        or not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,61}[a-z0-9]", bucket)
+        or not re.fullmatch(r"[a-z]{2}(?:-[a-z]+)+-[0-9]", region)
+    ):
+        raise ValueError("Configure COST_PROJECT, AWS_REGION, and a DNS-safe COST_BUCKET")
     totals, estimated = aggregate(period, project)
     status = "暫定" if estimated else "集計済み"
     rows = [f"# {month} AWS 費用（{status}）", "", "環境 | UnblendedCost (USD)", "---|---:"]
@@ -79,10 +85,14 @@ def main():
     notice.parent.mkdir(exist_ok=True)
     notice.write_text(
         f"# {month} AWS 月次費用\n\n"
-        f"全環境の[費用明細（AWS ログイン必須）](https://s3.console.aws.amazon.com/s3/object/{bucket}?prefix={key})"
+        f"全環境の[費用明細（AWS ログイン必須）](https://{region}.console.aws.amazon.com/s3/object/{bucket}?region={region}&prefix={key})"
         "を確認してください。環境別の欠損、未分類費用と前月からの増減を確認し、"
         "異常時は[対応手順](../Architecture/monthly-cost.md)に従ってください。\n"
     )
+    github_output = os.environ.get("GITHUB_OUTPUT")
+    if github_output:
+        with open(github_output, "a", encoding="utf-8") as fh:
+            fh.write(f"month={month}\n")
 
 
 if __name__ == "__main__":

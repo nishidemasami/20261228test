@@ -3,21 +3,22 @@ Status: draft
 ---
 # Terraform 初期構築手順（AWS 管理者・CloudFormation）
 
-関連: [Terraform IAM 権限と検証状況](terraform-iam.md)、[Proposal 002](../Proposal/002-terraform-iam.md)、[Issue #14](https://github.com/nishidemasami/20261228test/issues/14)、[PR #20](https://github.com/nishidemasami/20261228test/pull/20)
+関連: [Terraform IAM 権限と検証状況](terraform-iam.md)、[Proposal 002](../Proposal/002-terraform-iam.md)、[Issue #14](https://github.com/nishidemasami/20261228test/issues/14)、[PR #20](https://github.com/nishidemasami/20261228test/pull/20)、[全環境の月次費用](monthly-cost.md)、[Issue #23](https://github.com/nishidemasami/20261228test/issues/23)
 
 ## 1. 目的と適用範囲
 
 Terraform の実行に先立ち、AWS 基盤管理者が CloudFormation で state 格納基盤と IAM 実行ロール・権限ポリシーを手動構築する。ここでいう手動構築は、承認済みテンプレートを管理者がコンソールから適用することであり、S3 や IAM の各画面で個別にリソースを作ることではない。Terraform 自身や通常の CI には基盤の作成・変更・削除権限を与えない。
 
-本手順は **検証用の手順案**。IAM 権限の候補は承認済み調査資料に基づくが、AWS 実機での認可確認は未完了である。[PR #20](https://github.com/nishidemasami/20261228test/pull/20) で追加された S3 backend、[バケット用テンプレート](../../terraform/backend/template.yaml)、[初期化スクリプト](../../terraform/backend/init.sh) を使用する。本番適用、新規アプリケーション資源の作成、削除・置換、GitHub OIDC の有効化は別途承認する。
+本手順は **検証用の手順案**。IAM 権限の候補は承認済み調査資料に基づくが、AWS 実機での認可確認は未完了である。[PR #20](https://github.com/nishidemasami/20261228test/pull/20) で追加された S3 backend、[バケット用テンプレート](../../terraform/backend/template.yaml)、[初期化スクリプト](../../terraform/backend/init.sh) を使用する。本番適用、新規アプリケーション資源の作成、削除・置換、Terraform 用の GitHub OIDC 有効化は別途承認する。月次費用集計用の GitHub OIDC ロールと保管バケットは 4.6 で分離して扱う。
 
 | 構築対象 | 管理単位 | 作成・更新主体 |
 |---|---|---|
 | state 専用 S3 バケット・バケット名 SSM パラメーター | サービス・環境ごとに1スタック | 基盤管理者 |
 | IAM Role・インライン権限ポリシー | サービス・環境・ルート・用途ごとに1スタック | 基盤管理者 |
+| 月次費用集計用 IAM Role（GitHub OIDC）・明細保管用 S3 バケット | 請求参照アカウントに1スタック（既存バケット利用時はロールのみ） | 基盤管理者 |
 | Lambda、HTTP API、CloudFront 等 | terraform/api、gallery、review | 対象ルートの Terraform 実行者 |
 
-state バケットを配信用バケットと共用しない。通常の Terraform 実行ロールから基盤スタックの更新、IAM ロール・ポリシーの変更、state 本体の削除、バケットの設定変更を許可しない。クラウド管理者には組織の承認済みフェデレーション認証を使用する。長期アクセスキーは発行しない。
+state バケットを配信用バケットや月次費用保管バケットと共用しない。通常の Terraform 実行ロールから基盤スタックの更新、IAM ロール・ポリシーの変更、state 本体の削除、バケットの設定変更を許可しない。クラウド管理者には組織の承認済みフェデレーション認証を使用する。長期アクセスキーは発行しない。
 
 ## 2. 事前承認・入力値の棚卸し
 
@@ -30,9 +31,10 @@ state バケットを配信用バケットと共用しない。通常の Terrafo
 | 管理者 | CloudFormation の操作、テンプレート記載の S3 / SSM / IAM 作成・更新を許可された管理者または専用 CloudFormation サービスロール |
 | 引き受け元 | ルート・用途ごとに承認された既存フェデレーション IAM Role ARN（STS の assumed-role ARN ではない） |
 | api | Lambda 関数 ARN、既存 Lambda 実行ロール ARN、HTTP API・統合・ルート・ステージの管理 ARN、入力・出力 SSM ARN、タグ操作対象 ARN |
-| gallery | Distribution、OAC、キャッシュポリシーの ARN、配信用 S3 バケット ARN |
-| review | Distribution ARN、実際の ssm_paths に対応する3つの SSM ARN |
+| gallery | Distribution、OAC、キャッシュポリシー（public・static）の ARN、配信用 S3 バケット ARN |
+| review | Distribution ARN、キャッシュポリシー（static）の ARN、実際の ssm_paths に対応する3つの SSM ARN |
 | backend | 新規か既存か、既存 state の格納先・キー、移行の要否 |
+| 月次費用（請求アカウント） | 請求参照アカウント ID、保管リージョン、既存 GitHub OIDC Provider ARN、明細保管用 S3 バケット名（英小文字・数字・ハイフン・公開可能な命名）、Project コスト配分タグ値 |
 | 承認・証跡 | 作業者、レビュアー、期限、変更理由、非公開の証跡保管先 |
 
 ARN、物理 ID、対象外比較用リソース、SCP・permissions boundary・バケットポリシーの影響を確認する。入力 SSM の値ではなく名前と ARN を使う。review に別環境の SSM を参照する旧設定が残る場合、原則として環境内へ移行し、例外は ARN・期間・理由を個別承認する。未確定の ARN を * に置き換えて作業を進めない。
@@ -285,7 +287,9 @@ ssm:DescribeParameters はリソース単位に限定できないためリージ
                 Resource: '<gallery OAC ARN>'
               - Effect: Allow
                 Action: cloudfront:GetCachePolicy
-                Resource: '<gallery cache policy ARN>'
+                Resource:
+                  - '<gallery public cache policy ARN>'
+                  - '<gallery static cache policy ARN>'
               - Effect: Allow
                 Action: [s3:ListBucket, s3:GetBucketWebsite, s3:GetBucketPolicy]
                 Resource: '<gallery content bucket ARN>'
@@ -308,7 +312,9 @@ ssm:DescribeParameters はリソース単位に限定できないためリージ
                 - IsApply
                 - Effect: Allow
                   Action: cloudfront:UpdateCachePolicy
-                  Resource: '<gallery cache policy ARN>'
+                  Resource:
+                    - '<gallery public cache policy ARN>'
+                    - '<gallery static cache policy ARN>'
                 - !Ref AWS::NoValue
               - !If
                 - IsApply
@@ -321,7 +327,7 @@ ssm:DescribeParameters はリソース単位に限定できないためリージ
                 - !Ref AWS::NoValue
 ```
 
-配信用バケット ARN は StateBucket の ARN と異なることを必ず確認する。PutBucketPolicy の変更内容をレビューし、CloudFront の対象 Distribution のみを許可する OAC 用ポリシーと一致させる。成果物アップロードやキャッシュ無効化は配信ジョブの別ロールで扱う。
+配信用バケット ARN は StateBucket の ARN と異なることを必ず確認する。PutBucketPolicy の変更内容をレビューし、CloudFront の対象 Distribution のみを許可する OAC 用ポリシーと一致させる。成果物アップロードやキャッシュ無効化は配信ジョブの別ロールで扱う。既存環境へ新規に `static` キャッシュポリシーを作成する場合は、[移行手順](../../terraform/README.md) に沿って一時的な `cloudfront:CreateCachePolicy`（`Resource: '*'`）を別承認し、作成後に実 ARN へ絞る。
 
 ### 4.4 review 用 Workload ポリシー
 
@@ -334,6 +340,9 @@ ssm:DescribeParameters はリソース単位に限定できないためリージ
                 Action: [cloudfront:GetDistribution, cloudfront:ListTagsForResource]
                 Resource: '<review distribution ARN>'
               - Effect: Allow
+                Action: cloudfront:GetCachePolicy
+                Resource: '<review static cache policy ARN>'
+              - Effect: Allow
                 Action: ssm:GetParameter
                 Resource:
                   - '<ReviewWebsiteURL parameter ARN>'
@@ -345,9 +354,15 @@ ssm:DescribeParameters はリソース単位に限定できないためリージ
                   Action: [cloudfront:UpdateDistribution, cloudfront:TagResource, cloudfront:UntagResource]
                   Resource: '<review distribution ARN>'
                 - !Ref AWS::NoValue
+              - !If
+                - IsApply
+                - Effect: Allow
+                  Action: cloudfront:UpdateCachePolicy
+                  Resource: '<review static cache policy ARN>'
+                - !Ref AWS::NoValue
 ```
 
-ARN には実際に Terraform が参照する SSM パスを指定する。SSM ARN は parameter/ の後ろに名前の先頭スラッシュを重ねない。Referer の値や state 内容は手順書・ポリシー・証跡に記載しない。
+ARN には実際に Terraform が参照する SSM パスを指定する。SSM ARN は parameter/ の後ろに名前の先頭スラッシュを重ねない。Referer の値や state 内容は手順書・ポリシー・証跡に記載しない。既存環境へ新規に `static` キャッシュポリシーを作成する場合は、[移行手順](../../terraform/README.md) に沿って一時的な `cloudfront:CreateCachePolicy`（`Resource: '*'`）を別承認し、作成後に実 ARN へ絞る。
 
 ### 4.5 コンソール操作（ルート・Mode ごとに実施）
 
@@ -359,7 +374,103 @@ ARN には実際に Terraform が参照する SSM パスを指定する。SSM AR
 6. 引き受け元 IAM Role に対する `sts:AssumeRole` の許可も必要。管理者が引き受け元の既存管理経路で対象 TerraformRoleArn だけを許可する（既存許可を上書きしない）。信頼先・引き受け元双方の認可を検証する。plan 実行者に apply や migrate の引き受け許可を自動的に与えない。
 7. api / gallery / review × plan / apply の6組を環境ごとに作成する。migrate は必要なルートに対して期間限定で作る。CloudFormation で作成する IAM Role に管理者権限や CloudFormation 実行権限を追加しない。
 
-GitHub Actions は現在 AWS に接続しない。将来 OIDC を採用するときは別承認で信頼ポリシーを管理し、対象リポジトリ・保護された GitHub Environment の sub と aud を厳密に絞る。既存の OIDC Provider がある場合は重複作成しない。人間用ロールをそのまま CI と共有しない。
+Terraform 実行ロールでは GitHub Actions から AWS に接続しない。将来 Terraform 用に OIDC を採用するときは別承認で信頼ポリシーを管理し、対象リポジトリ・保護された GitHub Environment の sub と aud を厳密に絞る。既存の OIDC Provider がある場合は重複作成しない。人間用ロールをそのまま CI と共有しない。
+
+### 4.6 月次費用集計用ロール（GitHub OIDC）と保管バケット
+
+[全環境の月次費用](monthly-cost.md)（[Proposal 001](../Proposal/001-cost.md) / [#23](https://github.com/nishidemasami/20261228test/issues/23)）では、請求参照アカウントで [GitHub Actions](../../.github/workflows/monthly-cost.yaml) が Cost Explorer を集計し、明細を非公開 S3 バケットの `monthly/` 配下へ保存する。Terraform 実行ロールや state バケットとは別スタックで管理し、人間用ロールと共有しない。
+
+以下を管理者の安全な作業ディレクトリに `monthly-cost-role.yaml` として保存する。既存の GitHub OIDC Provider（`token.actions.githubusercontent.com`）がある場合は重複作成せず、その ARN を `GitHubOidcProviderArn` に指定する（未作成の場合のみ管理者が別途作成する）。既存の保管バケットを利用する場合は `CostReportBucket` リソースを除き、既存バケット名を参照する。
+
+```yaml
+AWSTemplateFormatVersion: '2010-09-09'
+Description: GitHub OIDC role and private S3 bucket for monthly AWS cost reports
+Parameters:
+  ServiceName:
+    Type: String
+    AllowedPattern: '[a-z][a-z0-9-]*'
+  GitHubOidcProviderArn:
+    Type: String
+    AllowedPattern: 'arn:aws:iam::[0-9]{12}:oidc-provider/token\.actions\.githubusercontent\.com'
+  GitHubRepository:
+    Type: String
+    Default: nishidemasami/20261228test
+    AllowedPattern: '[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+'
+  CostBucketName:
+    Type: String
+    AllowedPattern: '[a-z0-9][a-z0-9-]{1,61}[a-z0-9]'
+Resources:
+  CostReportBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Ref CostBucketName
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration:
+        Status: Enabled
+      Tags:
+        - Key: Project
+          Value: !Ref ServiceName
+        - Key: Purpose
+          Value: monthly-cost
+  MonthlyCostRole:
+    Type: AWS::IAM::Role
+    Properties:
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProviderArn
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub 'repo:${GitHubRepository}:ref:refs/heads/main'
+      Policies:
+        - PolicyName: MonthlyCostReport
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ce:GetCostAndUsage
+                Resource: '*'
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${CostReportBucket}/monthly/*'
+                Condition:
+                  StringEquals:
+                    s3:ResourceAccount: !Ref AWS::AccountId
+      Tags:
+        - Key: Project
+          Value: !Ref ServiceName
+        - Key: Purpose
+          Value: monthly-cost
+Outputs:
+  CostBucketName:
+    Value: !Ref CostReportBucket
+  MonthlyCostRoleArn:
+    Value: !GetAtt MonthlyCostRole.Arn
+```
+
+コンソール操作は 4.5 と同様に「変更セットを作成」でレビューしてから実行し、CREATE_COMPLETE 後に終了保護を有効化する（スタック名例: `<service>-monthly-cost`）。完了後、出力の `MonthlyCostRoleArn` を GitHub Actions secret `COST_ROLE_ARN`、`CostBucketName` を Variable `COST_BUCKET`、保管リージョンを `COST_REGION`、コスト配分タグ `Project` の値を `COST_PROJECT` に登録する。
+
+- `ce:GetCostAndUsage` は AWS 仕様上リソース ARN での絞り込みに対応しないため `Resource: '*'` とし、信頼ポリシーで `refs/heads/main` のみに限定する。
+- `MonthlyCostRole` には `monthly/*` への `s3:PutObject` のみを許可し、読み取り・削除・バケット設定変更権限を付けない。SSE-KMS を採用する場合は対象 KMS キーへの `kms:GenerateDataKey` 等を別途追加・レビューする。
+- 明細の閲覧者には別の管理者・閲覧ロールで `monthly/*` の `s3:GetObject` とコンソール参照権限を付与し、匿名アクセスが拒否されることを確認する。
 
 ## 5. Terraform の初期化・移行
 

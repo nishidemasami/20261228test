@@ -11,11 +11,11 @@ Parameters:
   Rate:
     Type: Number
     Default: 10
-    AllowedValues: [10]
+    MinValue: 1
   Burst:
     Type: Number
     Default: 100
-    AllowedValues: [100]
+    MinValue: 1
 Conditions:
   Staging: !Equals [!Ref Stage, stg]
 Resources:
