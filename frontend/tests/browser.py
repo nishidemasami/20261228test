@@ -141,7 +141,8 @@ with sync_playwright() as pw:
     fill("a")
 
     for invalid in ("https:example.org", "https://user@example.org", "https://@example.org",
-                    "http://example.org", "https:///path", prefix + "和" * 480,
+                    "http://example.org", "https:///path", "https://\t/example.org",
+                    "https://ex\tample.org/", prefix + "和" * 480,
                     prefix + "a" * (501 - len(prefix))):
         field("source").fill(invalid)
         expect(field("source")).to_have_value(invalid)
@@ -358,8 +359,16 @@ with sync_playwright() as pw:
     date_header = None
     page.clock.fast_forward(11000)
     expect(works_alert).to_be_visible()
+    for bad_date in ("Invalid Date", "2026-12-31T00:00:00Z"):
+        date_header = bad_date
+        with page.expect_response("**/api/works"):
+            works_alert.get_by_text("再取得").click()
+        expect(works_alert).to_be_visible()
+    date_header = None
     age = "0"
     for key, value in (("Cache-Control", None), ("Cache-Control", "max-age=3600"),
+                       ("Cache-Control", "s-maxage=0"), ("Cache-Control", "s-maxage=3541"),
+                       ("Cache-Control", "public, max-age=0, s-maxage=3600"),
                        ("Cache-Control", "s-maxage=2x"), ("Cache-Control", "s-maxage=1,s-maxage=2"),
                        ("X-Gallery-Expires", None), ("X-Gallery-Expires", "bad"),
                        ("X-Gallery-Expires", "1")):

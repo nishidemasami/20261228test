@@ -1,10 +1,11 @@
 import { useId } from "react";
 
 const limits = { title: 80, credit: 200, source: 500, note: 800, code: 6000, text: 800 };
-type Name = keyof typeof limits;
+export type FieldName = keyof typeof limits;
 
 export function normalizeSource(raw: string) {
   const value = raw.trim();
+  if (/[\t\r\n]/.test(value)) return null;
   // URL() accepts shorthand and drops empty credentials. Check the authority first.
   const authority = /^https:\/\/([^/?#\\]+)/i.exec(value)?.[1];
   if (!authority || authority.includes("@")) return null;
@@ -18,8 +19,16 @@ export function normalizeSource(raw: string) {
   }
 }
 
+export function validateField(name: FieldName, raw: string) {
+  if (name === "source") {
+    const normalized = normalizeSource(raw);
+    return normalized !== null && normalized.length <= limits.source ? normalized : null;
+  }
+  return raw.trim() && raw.length <= limits[name] ? raw : null;
+}
+
 export function GalleryField({ name, label, value, change, disabled }: {
-  name: Name;
+  name: FieldName;
   label: string;
   value: string;
   change: (value: string) => void;
@@ -52,7 +61,7 @@ export function GalleryField({ name, label, value, change, disabled }: {
       />
       <small id={hint}>
         {source ? "正規化後の ASCII 文字" : "UTF-16 単位（𠮷 は2）"}
-        上限 {limit} ・ {error || `残り ${left}`}
+        {" ・ "}上限 {limit} ・ {error || `残り ${left}`}
       </small>
     </>
   );

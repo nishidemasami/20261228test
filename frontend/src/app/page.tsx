@@ -2,7 +2,7 @@
 import { useState, useRef, FormEvent } from "react";
 import { useGallery } from "./useGallery";
 import type { CognitoUserSession } from "amazon-cognito-identity-js";
-import { GalleryField, normalizeSource } from "./GalleryField";
+import { GalleryField, validateField } from "./GalleryField";
 import { Painting } from "./Painting";
 
 type Work = {
@@ -151,9 +151,14 @@ export default function Home() {
     const form = e.currentTarget;
     const data = new FormData(form);
     if (url === path) {
-      const source = normalizeSource(String(data.get("source")));
-      if (!source || source.length > 500) return;
-      data.set("source", source);
+      for (const name of ["title", "source", "credit", "note", "code"] as const) {
+        const checked = validateField(name, String(data.get(name) ?? ""));
+        if (checked === null) return;
+        data.set(name, checked);
+      }
+      if (!["ink", "paper", "forest"].includes(String(data.get("theme")))) return;
+    } else if (validateField("text", String(data.get("text") ?? "")) === null) {
+      return;
     }
     const body = JSON.stringify(Object.fromEntries(data));
     const request = new AbortController();
