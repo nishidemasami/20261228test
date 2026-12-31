@@ -15,12 +15,18 @@ work = dict(id="1", title="Mock", code="mock", theme="ink", source="", credit=""
 posts = []
 
 
+def cache_headers(now, ttl=3540):
+    return {"X-Gallery-Expires": str(int(now) + 3540),
+            "Cache-Control": f"public, max-age=0, s-maxage={ttl}, must-revalidate, stale-if-error=0",
+            "Age": "0"}
+
+
 def route_request(route):
     path = urlsplit(route.request.url).path
     if route.request.method == "POST":
         posts.append(route)
     elif path.startswith("/api/"):
-        route.fulfill(json=[work, dict(work, id="2")] if path == "/api/works" else [])
+        route.fulfill(headers=cache_headers(time.time()), json=[work, dict(work, id="2")] if path == "/api/works" else [])
     elif path == "/" or path.startswith("/_next/"):
         route.fulfill(path=root / (path.lstrip("/") or "index.html"))
     else:
@@ -92,6 +98,64 @@ with sync_playwright() as pw:
     status = page.get_by_role("status")
     logout = page.get_by_text("ログアウト", exact=True)
     login("a")
+    fill("a")
+    for name, limit in (("title", 80), ("credit", 200), ("note", 800),
+                        ("text", 800), ("code", 6000)):
+        control = field(name)
+        button = comment if name == "text" else publish
+        for exact in ("漢𠮷😀" + "字" * (limit - 5), "𠮷" * (limit // 2)):
+            control.fill(exact)
+            assert control.evaluate("el => el.checkValidity()")
+            for extra in ("字", "𠮷"):
+                control.fill(exact + extra)
+                expect(control).to_have_value(exact + extra)
+                assert "超過" in control.evaluate("el => el.validationMessage")
+                button.click()
+                assert not posts
+        control.fill("a")
+    prefix = "https://example.org/"
+    # ECMAScript trim removes U+FEFF but keeps U+0085, unlike Rust str::trim.
+    for name in ("title", "credit", "note", "code", "text"):
+        control = field(name)
+        control.fill("\ufeff")
+        assert not control.evaluate("el => el.checkValidity()"), name
+        control.fill("\u0085")
+        assert control.evaluate("el => el.checkValidity()"), name
+
+    field("source").fill("\u0085" + prefix)
+    assert not field("source").evaluate("el => el.checkValidity()")
+    for raw, normalized in (("\ufeffHTTPS://EXAMPLE.ORG\ufeff", prefix),
+                            (prefix + "\u0085", prefix + "%C2%85")):
+        field("source").fill(raw)
+        request = submit(publish)
+        data = request.request.post_data_json
+        assert data["source"] == normalized
+        for name in ("title", "credit", "note", "code"):
+            assert data[name] == "\u0085", name
+        request.fulfill(status=429, json={})
+        expect(publish).to_be_enabled()
+    request = submit(comment)
+    assert request.request.post_data_json == {"text": "\u0085"}
+    request.fulfill(status=429, json={})
+    expect(comment).to_be_enabled()
+    fill("a")
+
+    for invalid in ("https:example.org", "https://user@example.org", "https://@example.org",
+                    "http://example.org", "https:///path", "https://\t/example.org",
+                    "https://ex\tample.org/", prefix + "和" * 480,
+                    prefix + "a" * (501 - len(prefix))):
+        field("source").fill(invalid)
+        expect(field("source")).to_have_value(invalid)
+        assert not field("source").evaluate("el => el.checkValidity()")
+        publish.click()
+        assert not posts
+    for length in (499, 500):
+        url = prefix + "a" * (length - len(prefix))
+        field("source").fill("  " + url.replace("https://example.org", "HTTPS://EXAMPLE.ORG") + "  ")
+        request = submit(publish)
+        assert request.request.post_data_json["source"] == url
+        request.fulfill(status=429, json={})
+        expect(status).to_contain_text("投稿できません")
     fill("a")
     logout.click()
     login("b")
@@ -168,6 +232,8 @@ with sync_playwright() as pw:
     error = False
     notes_error = False
 
+    overrides = {}
+
     def gallery(route):
         path = urlsplit(route.request.url).path
         if route.request.method == "POST":
@@ -176,7 +242,10 @@ with sync_playwright() as pw:
         version = str(counts[path])
         data = ([dict(work, title="作品" + version)] if path == works else
                 [] if version == "1" else [dict(id=version, text="感想" + version)])
-        headers = {}
+        headers = cache_headers(page.evaluate("Date.now()/1000"))
+        del headers["Age"]
+        headers.update(overrides)
+        headers = {k: v for k, v in headers.items() if v is not None}
         if age is not None:
             headers["Age"] = age
         if date_header is not None:
@@ -201,7 +270,7 @@ with sync_playwright() as pw:
     assert counts == {works: 1, notes: 1}
     field("text").fill("下書き")
     saving = submit(page.get_by_text("コメントを投稿"))
-    age = "3590"
+    age = "3530"
     page.clock.fast_forward(200000)
     expect(page.get_by_text("作品2", exact=True)).to_be_visible()
     expect(page.get_by_text("感想2")).to_be_visible()
@@ -265,7 +334,7 @@ with sync_playwright() as pw:
     toggle.click()
     expect(page.get_by_text("感想" + str(next_notes))).to_be_visible()
     # Consecutive short-TTL responses stop automatic refresh.
-    age = "3590"
+    age = "3530"
     next_works = counts[works] + 1
     page.clock.fast_forward(3700000)
     expect(page.get_by_text("作品" + str(next_works), exact=True)).to_be_visible()
@@ -278,20 +347,134 @@ with sync_playwright() as pw:
     age = "-1"
     works_alert.get_by_text("再取得").click()
     expect(works_alert).to_be_visible()
-    # Date header fallback when Age is omitted, then fresh assumption when both omitted.
+    # Date header fallback when Age is omitted, then fail closed when both omitted.
     now_ms = page.evaluate("Date.now()")
     age = None
     date_header = format_datetime(
-        datetime.fromtimestamp(now_ms / 1000 - 3590, timezone.utc), usegmt=True
+        datetime.fromtimestamp(now_ms / 1000 - 3530, timezone.utc), usegmt=True
     )
     works_after_date = counts[works] + 1
     works_alert.get_by_text("再取得").click()
     expect(page.get_by_text("作品" + str(works_after_date), exact=True)).to_be_visible()
     date_header = None
-    works_after_fresh = works_after_date + 1
     page.clock.fast_forward(11000)
-    expect(page.get_by_text("作品" + str(works_after_fresh), exact=True)).to_be_visible()
-    page.clock.fast_forward(3500000)
-    assert counts[works] == works_after_fresh
+    expect(works_alert).to_be_visible()
+    for bad_date in ("Invalid Date", "2026-12-31T00:00:00Z"):
+        date_header = bad_date
+        with page.expect_response("**/api/works"):
+            works_alert.get_by_text("再取得").click()
+        expect(works_alert).to_be_visible()
+    date_header = None
+    age = "0"
+    for key, value in (("Cache-Control", None), ("Cache-Control", "max-age=3600"),
+                       ("Cache-Control", "s-maxage=0"), ("Cache-Control", "s-maxage=3541"),
+                       ("Cache-Control", "public, max-age=0, s-maxage=3600"),
+                       ("Cache-Control", "s-maxage=2x"), ("Cache-Control", "s-maxage=1,s-maxage=2"),
+                       ("X-Gallery-Expires", None), ("X-Gallery-Expires", "bad"),
+                       ("X-Gallery-Expires", "1")):
+        overrides = {key: value}
+        with page.expect_response("**/api/works"):
+            works_alert.get_by_text("再取得").click()
+        expect(works_alert).to_be_visible()
+    page.close()
+
+    # A miss immediately after each successful save must show the new row.
+    page = browser.new_page()
+    page.route("**/*", route_request)
+    saved = {works: [], notes: []}
+
+    def miss(route):
+        if route.request.method == "POST":
+            return route_request(route)
+        path = urlsplit(route.request.url).path
+        route.fulfill(headers=cache_headers(time.time()), json=saved[path])
+
+    page.route("**/api/**", miss)
+    page.goto("http://localhost/")
+    login("miss")
+    for key, value in dict(title="例", source="HTTPS://EXAMPLE.ORG", code="// 例",
+                           credit="作者", note="解説").items():
+        field(key).fill(value)
+    request = submit(page.get_by_text("公開する"))
+    data = request.request.post_data_json
+    assert data["source"] == "https://example.org/"
+    saved[works].append(dict(data, id="1"))
+    request.fulfill(status=201, json={})
+    expect(page.get_by_role("status")).to_contain_text("投稿しました")
+    page.reload()
+    expect(page.get_by_role("heading", name="例", exact=True)).to_be_visible()
+    page.get_by_text("コメントを見る").click()
+    expect(page.get_by_text("まだコメントはありません。")).to_be_visible()
+    login("miss")
+    field("text").fill("感想")
+    request = submit(page.get_by_text("コメントを投稿"))
+    saved[notes].append(dict(request.request.post_data_json, id="2"))
+    request.fulfill(status=201, json={})
+    expect(page.get_by_role("status")).to_contain_text("投稿しました")
+    page.reload()
+    page.get_by_text("コメントを見る").click()
+    expect(page.get_by_text("感想", exact=True)).to_be_visible()
+    page.close()
+
+    # Both lists read before save T. Keep the old responses in flight across T.
+    for early in ("absolute", "relative"):
+        page = browser.new_page()
+        t = 1800000000
+        page.clock.install(time=datetime.fromtimestamp(t - 10, timezone.utc))
+        page.clock.pause_at(datetime.fromtimestamp(t - 3, timezone.utc))
+        page.route("**/*", route_request)
+        pending_reads = {}
+        counts = {works: 0, notes: 0}
+
+        def boundary(route):
+            path = urlsplit(route.request.url).path
+            counts[path] += 1
+            if counts[path] == 2:
+                pending_reads[path] = route
+                return
+            fresh = counts[path] > 2
+            data = ([dict(work, title="新作" if fresh else "旧作")] if path == works
+                    else [dict(id="2", text="新着感想" if fresh else "旧感想")])
+            headers = cache_headers(t + 3520 if fresh else t - 3)
+            if not fresh:
+                headers["Age"] = "3539" if path == notes else "3538"
+            route.fulfill(headers=headers, json=data)
+
+        page.route("**/api/**", boundary)
+        page.goto("http://localhost/")
+        page.get_by_text("コメントを見る").evaluate("el => el.click()")
+        expect(page.get_by_text("旧感想")).to_be_visible()
+        # Start the second GETs just before T by advancing to their expiry.
+        page.clock.fast_forward(1000)
+        expect(page.get_by_text("旧感想")).to_be_hidden()
+        page.clock.fast_forward(1000)
+        deadline = time.monotonic() + 5
+        while len(pending_reads) < 2:
+            assert time.monotonic() < deadline
+            page.wait_for_timeout(10)
+        page.clock.fast_forward(11000)
+        headers = cache_headers(t - 1, 3530)
+        if early == "absolute":
+            headers["X-Gallery-Expires"] = str(t + 3520)
+        else:
+            headers["Age"] = "9"
+        pending_reads[works].fulfill(headers=headers, json=[dict(work, title="保存前")])
+        if early == "relative":
+            headers["Age"] = "8"
+        pending_reads[notes].fulfill(headers=headers, json=[dict(id="1", text="保存前感想")])
+        expect(page.get_by_text("保存前感想")).to_be_visible()
+        page.clock.fast_forward(3509000)
+        expect(page.get_by_text("保存前", exact=True)).to_be_visible()
+        expect(page.get_by_text("保存前感想")).to_be_visible()
+        page.clock.fast_forward(1000)
+        for instant in (3520, 3599, 3600, 3601):
+            if instant != 3520:
+                page.clock.fast_forward(79000 if instant == 3599 else 1000)
+            assert page.evaluate("Date.now()") == (t + instant) * 1000
+            expect(page.get_by_text("新作", exact=True)).to_be_visible()
+            expect(page.get_by_text("新着感想")).to_be_visible()
+            expect(page.get_by_text("保存前")).to_have_count(0)
+            assert counts == {works: 3, notes: 3}
+        page.close()
     browser.close()
     print("Browser checks passed")
