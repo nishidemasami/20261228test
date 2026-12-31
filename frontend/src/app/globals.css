@@ -140,6 +140,10 @@ button {
   color: white;
   border: 0;
 }
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
 @media (max-width: 760px) {
   article {
     grid-template-columns: minmax(0, 1fr);

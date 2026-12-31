@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, FormEvent } from "react";
+import { useState, useRef, useEffect, FormEvent } from "react";
 import type { CognitoUserSession } from "amazon-cognito-identity-js";
 import hljs from "highlight.js/lib/common";
 
@@ -44,10 +44,12 @@ async function read(url: string) {
 function Comments({
   url,
   member,
+  pending,
   send,
 }: {
   url: string;
   member: boolean;
+  pending: string | null;
   send: (e: FormEvent<HTMLFormElement>, url: string) => void;
 }) {
   const [notes, set] = useState<{ id: string; text: string }[] | null>(null);
@@ -76,12 +78,13 @@ function Comments({
       {member ? (
         <form onSubmit={(e) => send(e, url)}>
           <textarea
+            disabled={pending === url}
             name="text"
             required
             maxLength={800}
             aria-label="コメント"
           />
-          <button>コメントを投稿</button>
+          <button disabled={!!pending}>コメントを投稿</button>
         </form>
       ) : (
         <p>コメントするにはログインしてください。</p>
@@ -97,6 +100,20 @@ export default function Home() {
   const [theme, paint] = useState("ink");
   const [code, edit] = useState("");
   const [busy, wait] = useState(false);
+  const [pending, setPending] = useState<string | null>(null);
+  const activePost = useRef<AbortController | null>(null);
+
+  function endSession(message: string) {
+    activePost.current?.abort();
+    activePost.current = null;
+    setPending(null);
+    login(null);
+    edit("");
+    paint("ink");
+    tell(message);
+    sessionStorage.clear();
+  }
+
   useEffect(() => {
     read(path)
       .then(setWorks)
@@ -133,23 +150,30 @@ export default function Home() {
   }
   async function send(e: FormEvent<HTMLFormElement>, url: string) {
     e.preventDefault();
-    if (busy) return;
+    if (activePost.current) return;
     if (!session?.isValid()) {
-      login(null);
-      tell("再度ログインしてください");
+      endSession("再度ログインしてください");
       return;
     }
     const form = e.currentTarget;
-    wait(true);
+    const request = new AbortController();
+    activePost.current = request;
+    setPending(url);
     try {
       const response = await fetch(url, {
         method: "POST",
+        signal: request.signal,
         headers: {
           Authorization: "Bearer " + session.getAccessToken().getJwtToken(),
           "Content-Type": "application/json",
         },
         body: JSON.stringify(Object.fromEntries(new FormData(form))),
       });
+      if (request.signal.aborted) return;
+      if (response.status === 401) {
+        endSession("再度ログインしてください");
+        return;
+      }
       if (!response.ok) throw Error();
       form.reset();
       if (url === path) {
@@ -158,11 +182,15 @@ export default function Home() {
       }
       tell("投稿しました。反映まで最大1時間かかります。");
     } catch {
+      if (request.signal.aborted) return;
       tell(
         "投稿できませんでした。入力内容を確認し、時間をおいて再度お試しください。",
       );
     } finally {
-      wait(false);
+      if (activePost.current === request) {
+        activePost.current = null;
+        setPending(null);
+      }
     }
   }
   return (
@@ -170,13 +198,7 @@ export default function Home() {
       <header>
         <b>プログラ魅</b>
         {session ? (
-          <button
-            onClick={() => {
-              sessionStorage.clear();
-              login(null);
-              tell("ログアウトしました");
-            }}
-          >
+          <button onClick={() => endSession("ログアウトしました")}>
             ログアウト
           </button>
         ) : (
@@ -234,8 +256,15 @@ export default function Home() {
         <details>
           <summary>＋ 作品を投稿</summary>
           <form onSubmit={(e) => send(e, path)}>
-            <input required name="title" maxLength={80} placeholder="作品名" />
             <input
+              disabled={pending === path}
+              required
+              name="title"
+              maxLength={80}
+              placeholder="作品名"
+            />
+            <input
+              disabled={pending === path}
               required
               name="source"
               type="url"
@@ -244,18 +273,21 @@ export default function Home() {
               placeholder="出典 https://…"
             />
             <input
+              disabled={pending === path}
               required
               name="credit"
               maxLength={200}
               placeholder="作者と OSS ライセンス"
             />
             <textarea
+              disabled={pending === path}
               required
               name="note"
               maxLength={800}
               placeholder="鑑賞のポイント"
             />
             <textarea
+              disabled={pending === path}
               required
               name="code"
               rows={7}
@@ -267,6 +299,7 @@ export default function Home() {
             <label>
               ハイライト　
               <select
+                disabled={pending === path}
                 name="theme"
                 value={theme}
                 onChange={(e) => paint(e.target.value)}
@@ -277,7 +310,7 @@ export default function Home() {
               </select>
             </label>
             <Painting code={code || example.code} theme={theme} />
-            <button disabled={busy}>公開する</button>
+            <button disabled={!!pending}>公開する</button>
           </form>
         </details>
       )}
@@ -295,6 +328,7 @@ export default function Home() {
               <Comments
                 url={path + "/" + w.id + "/comments"}
                 member={!!session}
+                pending={pending}
                 send={send}
               />
             )}
