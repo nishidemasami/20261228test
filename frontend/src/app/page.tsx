@@ -2,6 +2,7 @@
 import { useState, useRef, FormEvent } from "react";
 import { useGallery } from "./useGallery";
 import type { CognitoUserSession } from "amazon-cognito-identity-js";
+import { GalleryField, normalizeSource } from "./GalleryField";
 import { Painting } from "./Painting";
 
 type Work = {
@@ -27,7 +28,28 @@ const example: Work = {
   console.log(thread.repeat(5))
 }`,
 };
+const blank = { title: "", source: "", credit: "", note: "", code: "" };
 const path = "/api/works";
+function CommentForm({ url, pending, send }: {
+  url: string;
+  pending: string | null;
+  send: (e: FormEvent<HTMLFormElement>, url: string) => void;
+}) {
+  const [text, setText] = useState("");
+  return (
+    <form onSubmit={(e) => send(e, url)} onReset={() => setText("")}>
+      <GalleryField
+        name="text"
+        label="コメント"
+        value={text}
+        change={setText}
+        disabled={pending === url}
+      />
+      <button disabled={!!pending}>コメントを投稿</button>
+    </form>
+  );
+}
+
 function Comments({
   url,
   visible,
@@ -61,16 +83,7 @@ function Comments({
         "読み込み中…"
       )}
       {member ? (
-        <form onSubmit={(e) => send(e, url)}>
-          <textarea
-            disabled={pending === url}
-            name="text"
-            required
-            maxLength={800}
-            aria-label="コメント"
-          />
-          <button disabled={!!pending}>コメントを投稿</button>
-        </form>
+        <CommentForm url={url} pending={pending} send={send} />
       ) : (
         <p>コメントするにはログインしてください。</p>
       )}
@@ -83,7 +96,7 @@ export default function Home() {
   const [mode, choose] = useState("ログイン");
   const [message, tell] = useState("");
   const [theme, paint] = useState("ink");
-  const [code, edit] = useState("");
+  const [draft, edit] = useState(blank);
   const [busy, wait] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const activePost = useRef<AbortController | null>(null);
@@ -93,7 +106,7 @@ export default function Home() {
     activePost.current = null;
     setPending(null);
     login(null);
-    edit("");
+    edit(blank);
     paint("ink");
     tell(message);
     sessionStorage.clear();
@@ -136,7 +149,13 @@ export default function Home() {
       return;
     }
     const form = e.currentTarget;
-    const body = JSON.stringify(Object.fromEntries(new FormData(form)));
+    const data = new FormData(form);
+    if (url === path) {
+      const source = normalizeSource(String(data.get("source")));
+      if (!source || source.length > 500) return;
+      data.set("source", source);
+    }
+    const body = JSON.stringify(Object.fromEntries(data));
     const request = new AbortController();
     activePost.current = request;
     setPending(url);
@@ -159,7 +178,7 @@ export default function Home() {
       if (!response.ok) throw Error();
       form.reset();
       if (url === path) {
-        edit("");
+        edit(blank);
         paint("ink");
       }
       tell("投稿しました。一覧と表示中のコメントは最長1時間で自動再取得します。");
@@ -238,46 +257,22 @@ export default function Home() {
         <details>
           <summary>＋ 作品を投稿</summary>
           <form onSubmit={(e) => send(e, path)}>
-            <input
-              disabled={pending === path}
-              required
-              name="title"
-              maxLength={80}
-              placeholder="作品名"
-            />
-            <input
-              disabled={pending === path}
-              required
-              name="source"
-              type="url"
-              pattern="https://.*"
-              maxLength={500}
-              placeholder="出典 https://…"
-            />
-            <input
-              disabled={pending === path}
-              required
-              name="credit"
-              maxLength={200}
-              placeholder="作者と OSS ライセンス"
-            />
-            <textarea
-              disabled={pending === path}
-              required
-              name="note"
-              maxLength={800}
-              placeholder="鑑賞のポイント"
-            />
-            <textarea
-              disabled={pending === path}
-              required
-              name="code"
-              rows={7}
-              maxLength={6000}
-              value={code}
-              onChange={(e) => edit(e.target.value)}
-              placeholder="掲載可能なコードと必要な権利表示"
-            />
+            {([
+              ["title", "作品名"],
+              ["source", "出典 https://…"],
+              ["credit", "作者と OSS ライセンス"],
+              ["note", "鑑賞のポイント"],
+              ["code", "掲載可能なコードと必要な権利表示"],
+            ] as const).map(([name, label]) => (
+              <GalleryField
+                key={name}
+                name={name}
+                label={label}
+                value={draft[name]}
+                change={(value) => edit((old) => ({ ...old, [name]: value }))}
+                disabled={pending === path}
+              />
+            ))}
             <label>
               ハイライト　
               <select
@@ -291,7 +286,7 @@ export default function Home() {
                 <option value="forest">深緑</option>
               </select>
             </label>
-            <Painting code={code || example.code} theme={theme} />
+            <Painting code={draft.code && draft.code.length <= 6000 ? draft.code : example.code} theme={theme} />
             <button disabled={!!pending}>公開する</button>
           </form>
         </details>
