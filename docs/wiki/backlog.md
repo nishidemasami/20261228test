@@ -9,6 +9,7 @@
 |費用監視の実装・運用確認|[001](../Proposal/001-cost.md) の各環境の TTL・API 制限、費用集計、通知 PR と対応手順を検証し [#23](https://github.com/nishidemasami/20261228test/issues/23) に記録|請求タグ・保管先・OIDC・PR 権限の設定、実環境確認待ち。担当と期限は未定|
 |過去作品の閲覧|30件を超える場合の導線を決定|ページング方針|
 |Terraform 実行ロールの IAM 権限|[承認済みの調査資料](../Architecture/terraform-iam.md) と [CloudFormation 手順案](../Architecture/terraform-bootstrap.md)・[ルート別 IAM YAML](../../terraform/backend/) のレビュー、検証用環境での基盤構築・許可拒否試験・証跡確認を記録（[#14](https://github.com/nishidemasami/20261228test/issues/14)）|検証用 AWS アカウント・リージョン、state バケットの実名と SSM 登録、引き受け元、担当者、期限、証跡保管先が未確定|
+|開発環境の Terraform CI/CD 用 OIDC ロールと state 基盤|[004](../Proposal/004-terraform-dev-oidc.md) に基づき、開発環境用 state バケット・SSM、GitHub OIDC Provider、ルート・用途別の CI 専用 IAM ロールと GitHub Environment を構築し、OIDC 認証・backend 初期化・拒否条件の証跡を記録（[#29](https://github.com/nishidemasami/20261228test/issues/29)）|担当は AWS 管理者（人間、自動着手対象外）。開発用 AWS アカウント・リージョン・サービス名、CI 用 OIDC 信頼ポリシーと初回構築権限テンプレート・CI ワークフロー差分の事前レビュー承認、担当者・期限・非公開証跡保管先が未確定|
 
 担当・期限は未定。
 

@@ -7,6 +7,7 @@
   - [001 全環境の月次費用通知](Proposal/001-cost.md)
   - [002 Terraform 実行ロールに必要な IAM 権限を文書化する](Proposal/002-terraform-iam.md)
   - [003 ギャラリー API の Rust 再実装（draft）](Proposal/003-gallery-rust.md)
+  - [004 開発環境の Terraform CI/CD 用 OIDC ロールと state 基盤を構築・検証する](Proposal/004-terraform-dev-oidc.md)
 - [Architecture 基本設計](Architecture/README.md)
   - [003 ギャラリー基本設計（事前レビュー用 draft）](Architecture/003-gallery-rust.md)
   - [Terraform 初期構築手順（AWS 管理者・CloudFormation）](Architecture/terraform-bootstrap.md)

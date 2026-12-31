@@ -14,3 +14,5 @@
 [002 Terraform 実行ロールに必要な IAM 権限を文書化する](002-terraform-iam.md) は採用済み。実施タスクは [#14](https://github.com/nishidemasami/20261228test/issues/14)。
 
 [003 ギャラリー API の Rust 再実装](003-gallery-rust.md) は draft。言語選択済み、提案と設計は承認待ち。
+
+[004 開発環境の Terraform CI/CD 用 OIDC ロールと state 基盤を構築・検証する](004-terraform-dev-oidc.md) は採用済み。実施タスクは [#29](https://github.com/nishidemasami/20261228test/issues/29)。
