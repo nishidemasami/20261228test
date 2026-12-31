@@ -7,6 +7,7 @@
   - [001 費用異常の通知](Proposal/001-cost.md)
   - [002 Terraform 実行ロールに必要な IAM 権限を文書化する](Proposal/002-terraform-iam.md)
 - [Architecture 基本設計](Architecture/README.md)
+  - [Terraform 初期構築手順（AWS 管理者・CloudFormation）](Architecture/terraform-bootstrap.md)
 - [wiki 索引](wiki/index.md)
 - [dot の作業規約](../AGENTS.md)
 - [AI PMO](../.agents/skills/ai-pmo/SKILL.md)
