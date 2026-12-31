@@ -1,66 +1,190 @@
-//! ギャラリーの公開データと永続化契約。HTTP と AWS の型は持ち込まない。
-use async_trait::async_trait;
+//! # ギャラリードメイン層（`gallery-domain`）
+//!
+//! プログラ魅のギャラリー機能における公開データ構造、保存コマンド型、および永続化境界（[`Repository`]）を定義する。
+//!
+//! ## アーキテクチャ上の責務と制約
+//!
+//! - **外部技術からの独立**: クリーンアーキテクチャおよび DDD の原則に従い、本クレートには HTTP（API Gateway / `http`）、
+//!   Lambda ランタイム、および AWS SDK（DynamoDB の属性型やエラー型）を持ち込まない。
+//! - **公開データと内部属性の分離**: 公開 GET API で返却する一覧行（[`Published`]）には、公開対象のデータ（[`Work`] / [`Comment`]）と
+//!   発行済み ID のみを持たせ、投稿者の認証識別子（Cognito `sub`）や DynamoDB のパーティションキー（`pk`）を型レベルで除外する。
+//!   これにより、公開レスポンスへ個人別の値や内部ストレージ構造が混入することを防ぐ。
+//! - **既存データ復元時の互換性維持**: 新規投稿時の入力制約（文字列長、URL 正規化形式、許可テーマ等）は入力検証時に適用し、
+//!   ストレージから既存行を [`Work`]・[`Comment`] へ復元する際には新規制限を遡及適用しない。過去の有効な投稿データを欠落なく表示するため、
+//!   公開欄の各フィールドは素の [`String`] として保持する。
+//!
+//! ## レイヤー間の関係
+//!
+//! ```text
+//! gallery-api (HTTP API ルーティング・認証・入力検証・レスポンス変換)
+//!     │
+//!     ▼
+//! gallery-domain (本クレート: Work / Comment / Published / Publication / Repository)
+//!     ▲
+//!     │ 実装
+//! gallery-dynamodb (Amazon DynamoDB による Repository 実装)
+//! ```
+//!
+//! ## 先行固定している依存クレート（PR A）
+//!
+//! `Cargo.toml` の `url` および `uuid`（`v4` feature）は、後続の PR C で実装する出典 HTTPS URL の WHATWG 互換正規化検証（Issue #7）と、
+//! `UNIXミリ秒-小文字UUIDv4` 形式の作品・コメント ID 検証および発行（Issue #8）で使用するため、共通基盤（PR A）で先行固定している。
 
-/// 作品の公開欄。既存行の復元時には新規投稿の制約を適用しない。
-#[derive(Clone, PartialEq, Eq)]
+use async_trait::async_trait;
+// 後続の PR C（ドメイン入力検証・ID 形式照合および生成）で使用するため、
+// PR A（共通基盤）で依存関係と Cargo.lock を先行固定している。
+use url as _;
+use uuid as _;
+
+/// 作品の公開データ欄。
+///
+/// DynamoDB の `payload` マップ属性から復元される公開項目、または新規投稿時の検証済み作品データを表す。
+///
+/// ## 新規投稿時の入力規則と既存行復元の違い
+///
+/// | フィールド | 新規投稿時の制約（PR C で検証） | 既存行復元時の扱い |
+/// |---|---|---|
+/// | `title` | `trim` 後非空、加工前 80 UTF-16 単位以内 | 制約を遡及適用せずそのまま復元 |
+/// | `source` | `https://` 必須、userinfo 禁止、WHATWG 正規化後 500 ASCII 文字以内 | 保存済み URL 文字列をそのまま復元 |
+/// | `credit` | `trim` 後非空、加工前 200 UTF-16 単位以内 | 制約を遡及適用せずそのまま復元 |
+/// | `note` | `trim` 後非空、加工前 800 UTF-16 単位以内 | 制約を遡及適用せずそのまま復元 |
+/// | `code` | `trim` 後非空、加工前 6,000 UTF-16 単位以内（空白保持・実行禁止） | インデント・改行を含めそのまま復元 |
+/// | `theme` | `ink` / `paper` / `forest` のいずれか（20 UTF-16 単位以内） | 保存済み配色名をそのまま復元 |
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Work {
-    /// 作品名
+    /// 作品名（一覧およびカード見出しに表示されるプレーンテキスト）。
     pub title: String,
-    /// 出典 URL
+    /// 作品の出典 URL（フロントエンドで `https://` リンクとして開かれる参照先）。
     pub source: String,
-    /// クレジット
+    /// 作者・出典元のクレジット表記。
     pub credit: String,
-    /// 解説
+    /// 投稿者による作品の解説文（HTML は解釈せずテキストとして表示する）。
     pub note: String,
-    /// 表示専用のコード
+    /// 鑑賞用のソースコード本文。
+    ///
+    /// サーバー・ブラウザの双方でコードの評価・実行は一切行わず、エスケープした上でシンタックスハイライト表示のみに用いる。
+    /// 先頭・末尾や行内のインデント空白は加工せず保持する。
     pub code: String,
-    /// 配色名
+    /// コード表示時の配色テーマ名（新規投稿時は `"ink"`・`"paper"`・`"forest"` のいずれか）。
     pub theme: String,
 }
 
-/// コメントの公開欄。
-#[derive(Clone, PartialEq, Eq)]
+/// 作品に対するコメントの公開データ欄。
+///
+/// DynamoDB の `payload` マップ属性から復元される公開項目、または新規投稿時の検証済みコメント本文を表す。
+/// [`Work`] と同様、既存行の読み出し時には新規投稿時の文字数制限（加工前 800 UTF-16 単位以内）を遡及適用しない。
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Comment {
-    /// 本文
+    /// コメント本文（HTML を許可しないプレーンテキスト。改行・空白は保持される）。
     pub text: String,
 }
 
-/// 一覧の一行。投稿者やパーティションキーは含めない。
+/// 公開一覧 API（作品一覧・コメント一覧）で返却される 1 件分の公開レコード。
+///
+/// DynamoDB の `ProjectionExpression = "id, payload"` で取得した項目に対応する。
+/// 投稿者の内部識別子（`author` / Cognito `sub`）やパーティションキー（`pk`）を構造体フィールドから排除することで、
+/// 公開 GET レスポンスへの個人情報の混入を防ぐ。
+///
+/// HTTP レスポンス JSON へのシリアライズ時（PR C）には、`id` と `payload` 内の各公開フィールドが同一階層にフラット化される。
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Published<T> {
-    /// 発行済み ID
+    /// 発行済みの項目 ID（ソートキー。新規発行時は `{13桁UNIXミリ秒}-{小文字UUIDv4}` 形式）。
     pub id: String,
-    /// 公開欄
+    /// 公開対象のデータ本体（[`Work`] または [`Comment`]）。
     pub payload: T,
 }
 
-/// 検証済みの保存内容。コメントには親作品を必ず指定する。
+/// 入力検証を通過した新規保存対象のコマンドデータ。
+///
+/// [`Repository::save`] に渡される保存種別を表す。
+/// - [`Publication::Work`]: 作品一覧パーティション（`pk = "works"`）への作品保存。
+/// - [`Publication::Comment`]: 指定された親作品パーティション（`pk = work_id`）へのコメント保存。
+///   コメント保存時に親作品 ID の指定が漏れることを型レベルで防止する。
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Publication {
-    /// 作品
+    /// 新規作品の投稿データ。
     Work(Work),
-    /// コメント
+    /// 既存作品に対する新規コメントの投稿データ。
     Comment {
-        /// 親作品 ID
+        /// コメント対象となる親作品の ID（事前に形式検証および [`Repository::work_exists`] による存在確認を行う）。
         work_id: String,
-        /// 公開欄
+        /// 検証済みのコメント公開欄。
         payload: Comment,
     },
 }
 
-/// ストレージ障害。外部に SDK の詳細を渡さない。
-#[derive(Debug, thiserror::Error)]
+/// 永続化ストレージの読み書き障害を表すドメインエラー。
+///
+/// DynamoDB への通信失敗、タイムアウト、スロットリング、または必須属性欠落などのストレージ異常を一括して表現する。
+/// インフラストラクチャ層（AWS SDK 等）の内部エラーメッセージやテーブル名を外部レスポンスへ漏洩させないため詳細情報を保持せず、
+/// API 層では一律に HTTP `503 Service Unavailable`（本文 `{}`、`Cache-Control: no-store`）へ変換する。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("gallery unavailable")]
 pub struct Unavailable;
 
-/// 一覧は基表の強整合読み取り、ID 降順で最大30件。
+/// ギャラリーの作品・コメントを永続化・参照するリポジトリトレイト。
+///
+/// ## 整合性と件数・順序の契約（Issue #6）
+///
+/// - **強い整合性（Strongly Consistent Read）**: 「古い情報の表示は最大 1 時間まで」という一次要件を
+///   キャッシュ有効期限（読取開始時刻 `R + 3540秒`）と合わせて保証するため、一覧取得（[`list_works`](Self::list_works)・
+///   [`list_comments`](Self::list_comments)）および親作品の存在確認（[`work_exists`](Self::work_exists)）はすべて
+///   DynamoDB 基表に対する強整合読み取り（`ConsistentRead = true`）で実行する。
+/// - **並び順と取得上限**: 一覧取得はソートキー `id`（先頭がミリ秒時刻）の降順（`ScanIndexForward = false`）で最大 30 件まで返す。
+/// - **投影属性の制限**: 一覧取得では `id` と `payload` のみを読み出し、`author` 等の内部属性を取得しない。
 #[async_trait]
 pub trait Repository: Send + Sync {
-    /// 公開作品一覧
+    /// 公開作品の新着一覧を取得する。
+    ///
+    /// ## 戻り値
+    ///
+    /// - `Ok(Vec<Published<Work>>)`: `pk = "works"` の項目を `id` 降順（新しい順）で最大 30 件返す（0 件時は空ベクタ）。
+    /// - `Err(Unavailable)`: ストレージ読み取りに失敗した場合。
     async fn list_works(&self) -> Result<Vec<Published<Work>>, Unavailable>;
-    /// 親確認を伴わない公開コメント一覧
+
+    /// 指定された作品に対する公開コメントの新着一覧を取得する。
+    ///
+    /// 本メソッドは親作品の存在確認（`GetItem`）を伴わず、対象パーティション（`pk = work_id`）を直接強整合 `Query` する。
+    /// 親作品が未登録の場合やコメントが 0 件の場合もエラーとせず `Ok(Vec::new())`（HTTP `200 []`）を返す契約とする。
+    ///
+    /// ## 引数
+    ///
+    /// - `work_id`: 形式検証済みの親作品 ID。
+    ///
+    /// ## 戻り値
+    ///
+    /// - `Ok(Vec<Published<Comment>>)`: 対象作品のコメントを `id` 降順（新しい順）で最大 30 件返す。
+    /// - `Err(Unavailable)`: ストレージ読み取りに失敗した場合。
     async fn list_comments(&self, work_id: &str) -> Result<Vec<Published<Comment>>, Unavailable>;
-    /// 親作品の強整合読み取り
+
+    /// 指定された ID の作品が存在するかを強整合読み取りで確認する。
+    ///
+    /// コメント投稿（`POST /api/works/{id}/comments`）において、[`save`](Self::save) を呼ぶ前に親作品の有無を判定するために使用する。
+    /// `false` の場合、API 層はコメントを保存せず HTTP `404 Not Found` を返す。
+    ///
+    /// ## 引数
+    ///
+    /// - `work_id`: 形式検証済みの親作品 ID（`pk = "works", id = work_id` を検索）。
+    ///
+    /// ## 戻り値
+    ///
+    /// - `Ok(true)`: 対象作品が存在する場合。
+    /// - `Ok(false)`: 対象作品が存在しない場合。
+    /// - `Err(Unavailable)`: ストレージ読み取りに失敗した場合。
     async fn work_exists(&self, work_id: &str) -> Result<bool, Unavailable>;
-    /// 発行済み ID と認証済み sub を指定して保存
+
+    /// 検証済みの作品またはコメントをストレージへ保存する。
+    ///
+    /// ## 引数
+    ///
+    /// - `id`: API 層が時計と UUID v4 生成器から発行した新しい項目 ID（ソートキー）。
+    /// - `author`: 検証済み JWT アクセストークンから抽出した投稿者の `sub`（内部属性として保存し、公開一覧には含めない）。
+    /// - `publication`: 保存対象のデータ（[`Publication::Work`] なら `pk = "works"`、[`Publication::Comment`] なら `pk = work_id`）。
+    ///
+    /// ## 戻り値
+    ///
+    /// - `Ok(())`: 保存に成功した場合（API 層は HTTP `201 Created` と `{"id": id}` を返す）。
+    /// - `Err(Unavailable)`: ストレージ書き込みに失敗した場合。
     async fn save(
         &self,
         id: &str,

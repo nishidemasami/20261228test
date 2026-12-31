@@ -17,7 +17,7 @@ Rust 採用は決定済み。問い合わせ Lambda への統合は配備と DB 
 
 - [現行基本設計](../Architecture/README.md)・[承認済み設計](../Architecture/003-gallery-rust.md)・[費用方針](001-cost.md)
 - [#6 鮮度](https://github.com/nishidemasami/20261228test/issues/6)・[#8 ID](https://github.com/nishidemasami/20261228test/issues/8) は承認設計に沿って試験する。
-- [#7 URL](https://github.com/nishidemasami/20261228test/issues/7)・[#9 文字単位](https://github.com/nishidemasami/20261228test/issues/9) は推奨案を実装前提とする（判断履歴参照）。
+- [#7 URL](https://github.com/nishidemasami/20261228test/issues/7)・[#9 文字単位](https://github.com/nishidemasami/20261228test/issues/9) は推奨案を実装前提とする（判断履歴参照）。共有 Workspace の個別決定記録は未確認。
 
 ## 完了条件と証跡
 

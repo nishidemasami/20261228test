@@ -66,12 +66,12 @@ B/C/D/E は並行可能。依存追加は A 担当に集約。担当者・期限
 
 ## PR A からの引き継ぎ
 
-- A がルートと各 crate の Cargo.toml、Cargo.lock、[イベント例](../../gallery/events) を管理する。B は template.yaml、Makefile、terraform/gallery、README を担当。Service は `cargo build --locked -p gallery-api --bin gallery-api`、Signup は `cargo build --locked -p gallery-signup --bin gallery-signup` に対象と release 指定を追加し、別々の bootstrap にする。A 時点の main は失敗終了する予約用であり、C/D 接続前の配備は禁止。
+- A がルートと各 crate の Cargo.toml、Cargo.lock、[イベント例](../../gallery/events/) を管理する。B は template.yaml、Makefile、terraform/gallery、README を担当。Service は `cargo build --locked -p gallery-api --bin gallery-api`、Signup は `cargo build --locked -p gallery-signup --bin gallery-signup` に対象と release 指定を追加し、別々の bootstrap にする。A 時点の main は失敗終了する予約用であり、C/D 接続前の配備は禁止。
 - C は gallery/api/src、gallery/domain/src、gallery/dynamodb/src と各 tests を担当。[domain](../../gallery/domain/src/lib.rs) の Repository は list_works、list_comments、work_exists、save。公開行は `Published<Work>` / `Published<Comment>`、保存は Publication と id・author を分離。Unavailable は HTTP 503 に変換する。時計と ID 発行器は C の execute に注入する。
 - D は gallery/signup/src、gallery/signup/tests で pre-signup.json を使い、未知欄も含めて元イベントの同一性を検証する。E は frontend と結合試験を担当。get-works、post-works、get-comments、post-comments の JSON を C と共有する。例の claims は Gateway 通過後を模した値であり、外部 HTTP の認証を代替しない。
 
 ### C の生成順と受入試験
 
-1. Lambda 実行環境ごとに SDK 設定と gallery_dynamodb::Client を一度だけ用意する。初期化時に Repository を作らない。各イベントを [gallery_api::dispatch](../../gallery/api/src/lib.rs) に渡す。requestContext.http.method と routeKey が対応しない場合や未知の経路は404。POST のみ JWT を確認し、失敗なら401。
+1. Lambda 実行環境ごとに SDK 設定と gallery_dynamodb::Client を一度だけ用意する。初期化時に Repository を作らない。各イベントを [gallery_api::dispatch](../../gallery/api/src/lib.rs) に渡す。トップレベルと requestContext の routeKey が双方ある場合は一致を要求し（片方省略時は設定側の値を採用）、requestContext.http.method と routeKey が対応しない場合や欠落・未知の経路は404。POST のみ JWT を確認し、失敗なら401（公開 GET は authorizer に依存しない）。
 2. validate(route, event) で ID・本文・各欄をすべて検証し、失敗は Err(400)、DB 不要なら Ok(Plan::Reply(response))、DB が必要な場合だけ Ok(Plan::Database(command)) を返す。検証済みコマンドに対象処理と引数を含める。factory は `|| DynamoRepository::new(client.clone(), table.clone())` のように渡す（具象型は C が実装）。execute(command, repository) で初めて DB にアクセスする。コメント投稿の親確認と保存は同じインスタンスを使う。
 3. [dispatch テスト](../../gallery/api/tests/dispatch.rs) は入力検証を代役で試す。C は本物の validate と計数用 factory・Repository をつないで再試験する。未定義、認証失敗、ID 不備、本文・各欄不備、DB 不要なら生成・DB とも0回。各正常系は生成1回。コメント投稿は親なしなら確認1回・保存0回、親ありなら確認1回・保存1回。DB 障害時も再生成しない。
