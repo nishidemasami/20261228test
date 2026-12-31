@@ -2,7 +2,7 @@
 import { useState, useRef, FormEvent } from "react";
 import { useGallery } from "./useGallery";
 import type { CognitoUserSession } from "amazon-cognito-identity-js";
-import hljs from "highlight.js/lib/common";
+import { Painting } from "./Painting";
 
 type Work = {
   id: string;
@@ -28,15 +28,6 @@ const example: Work = {
 }`,
 };
 const path = "/api/works";
-function Painting({ code, theme }: Pick<Work, "code" | "theme">) {
-  return (
-    <pre className={theme}>
-      <code
-        dangerouslySetInnerHTML={{ __html: hljs.highlightAuto(code).value }}
-      />
-    </pre>
-  );
-}
 function Comments({
   url,
   visible,

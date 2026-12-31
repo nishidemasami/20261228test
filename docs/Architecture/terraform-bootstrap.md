@@ -9,7 +9,7 @@ Status: draft
 
 Terraform の実行に先立ち、AWS 基盤管理者が CloudFormation で state 格納基盤と IAM 実行ロール・権限ポリシーを手動構築する。ここでいう手動構築は、承認済みテンプレートを管理者がコンソールから適用することであり、S3 や IAM の各画面で個別にリソースを作ることではない。Terraform 自身や通常の CI には基盤の作成・変更・削除権限を与えない。
 
-本手順は **検証用の手順案**。IAM 権限の候補は承認済み調査資料に基づくが、AWS 実機での認可確認は未完了である。[PR #20](https://github.com/nishidemasami/20261228test/pull/20) で追加された S3 backend、[バケット用テンプレート](../../terraform/backend/template.yaml)、[初期化スクリプト](../../terraform/backend/init.sh) を使用する。本番適用、新規アプリケーション資源の作成、削除・置換は別途承認する。開発環境向けの Terraform 用 GitHub OIDC ロールと state 基盤の構築・検証方針は [Proposal 004](../Proposal/004-terraform-dev-oidc.md) で承認済み（[#29](https://github.com/nishidemasami/20261228test/issues/29) で追跡。CI 専用テンプレートと初回構築権限の差分レビューを経て実施）。月次費用集計用の GitHub OIDC ロールと保管バケットは 4.6 で分離して扱う。
+本手順は **検証用の手順案**。IAM 権限の候補は承認済み調査資料に基づくが、AWS 実機での認可確認は未完了である。[PR #20](https://github.com/nishidemasami/20261228test/pull/20) で追加された S3 backend、[バケット用テンプレート](../../terraform/backend/template.yaml)、[初期化スクリプト](../../terraform/backend/init.sh) を使用する。本番適用、新規アプリケーション資源の作成、削除・置換は別途承認する。開発環境向けの Terraform 用 GitHub OIDC ロールと state 基盤の構築・検証方針は [Proposal 004](../Proposal/004-terraform-dev-oidc.md) で承認済み（[#29](https://github.com/nishidemasami/20261228test/issues/29) で追跡。CI 専用テンプレート・初回構築権限・AWS 接続ワークフローの差分をレビューし、承認後に実施）。月次費用集計用の GitHub OIDC ロールと保管バケットは 4.6 で分離して扱う。
 
 | 構築対象 | 管理単位 | 作成・更新主体 |
 |---|---|---|
@@ -155,7 +155,7 @@ ARN には実際に Terraform が参照する SSM パスを指定する。SSM AR
 6. 引き受け元 IAM Role に対する `sts:AssumeRole` の許可も必要。管理者が引き受け元の既存管理経路で対象 TerraformRoleArn だけを許可する（既存許可を上書きしない）。信頼先・引き受け元双方の認可を検証する。plan 実行者に apply や migrate の引き受け許可を自動的に与えない。
 7. api / gallery / review × plan / apply の6組を環境ごとに作成する。migrate は必要なルートに対して期間限定で作る。CloudFormation で作成する IAM Role に管理者権限や CloudFormation 実行権限を追加しない。
 
-Terraform 実行ロールでは GitHub Actions から AWS に接続しない。将来 Terraform 用に OIDC を採用するときは別承認で信頼ポリシーを管理し、対象リポジトリ・保護された GitHub Environment の sub と aud を厳密に絞る。既存の OIDC Provider がある場合は重複作成しない。人間用ロールをそのまま CI と共有しない。
+本節で作成するロールは人間専用とし、GitHub Actions と共有しない。開発環境の CI には [Proposal 004](../Proposal/004-terraform-dev-oidc.md) に従い、承認済みの CI 専用テンプレートで別のロールを作成する。既存の GitHub OIDC Provider がある場合は重複作成しない。
 
 ### 4.6 月次費用集計用ロール（GitHub OIDC）と保管バケット
 

@@ -17,7 +17,7 @@ GitHub に長期アクセスキーを保存せず、必要なときだけ短期�
   - **ブランチと Stage の対応**：GitHub の開発ブランチ名は `development`、Terraform の `Stage` は現行規約どおり `develop` とする。`development` を採用する場合は CI ワークフロー側のブランチ指定も別途調整する。
   - **state 基盤**：[terraform/backend/template.yaml](../../terraform/backend/template.yaml) を用いて `<service>-develop-tfstate` スタックを作成（既存がある場合は重複作成せず設定を確認）し、バージョニング・暗号化（SSE-S3）・パブリックアクセスブロック・保持設定・終了保護および SSM `/develop/<service>/terraform/StateBucketName` を確認する。配信用 S3 や月次費用保管用 S3 とは共用しない。
   - **GitHub OIDC Provider**：対象アカウントに `token.actions.githubusercontent.com`（Audience: `sts.amazonaws.com`）が既存なら再利用し、未作成なら CloudFormation または承認手順で作成する。月次費用集計用ロール自体は流用しない。
-  - **CI 専用ロール・GitHub Environment 分離**：通常運用ロールは人間用ロールと共有せず、以下の 6 系統（ルート×用途）に分離する。apply 用 Environment には承認者による保護ルールを設定する。
+  - **CI 専用ロール・GitHub Environment 分離**：通常運用ロールは人間用ロールと共有せず、以下の 6 系統（ルート×用途）に分離する。下表の全 GitHub Environment で「Deployment branches and tags」を `development` ブランチのみに制限し、タグは許可しない。apply 用にはさらに承認者による保護ルールを設定する。
 
 | Terraform ルート | plan 用 | apply 用 |
 |---|---|---|
@@ -48,7 +48,7 @@ GitHub に長期アクセスキーを保存せず、必要なときだけ短期�
 2. GitHub OIDC Provider と必要な CI 専用 Terraform ロール／権限ポリシーを管理者が作成し、CloudFormation 管理下にある。
 3. 各ロールが対象リポジトリ・開発ブランチ（`development`）・対象 Environment および必要最小限の権限に限定されている。
 4. 長期アクセスキーを使わずに OIDC 認証（`aws sts get-caller-identity`）と [terraform/backend/init.sh](../../terraform/backend/init.sh) を用いた backend 初期化／ロック確認が成功した。
-5. 誤ったブランチ／Environment、別環境／別ルート、plan ロールによるリソースや state 本体の変更など、不必要な権限が拒否されることを確認した。
+5. GitHub 側で他ブランチ・タグからの実行と承認前の apply ジョブの開始が阻止されることを確認した。AWS 側では、信頼条件に合わないブランチ／Environment からのロール引き受け、別環境／別ルートへのアクセス、plan ロールによるリソースや state 本体の変更が拒否されることを個別に確認した。
 6. 次工程の初回 Terraform plan / apply に必要な残件、証跡の保管先、担当者を記録し、未確認事項を明記した。
 
 証跡には作業日、対象コミット、CloudFormation の結果、GitHub Actions の実行 URL、検証結果と未確認事項を含める。実 AWS アカウント ID、実ロール ARN、state 内容、トークン、認証情報等は公開リポジトリや公開 Issue に転記せず、安全な非公開の管理資料に保管する。
