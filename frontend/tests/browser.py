@@ -154,5 +154,84 @@ with sync_playwright() as pw:
     assert current.request.headers["authorization"] == "Bearer c@example.invalid"
     current.fulfill(status=201, json={})
     expect(status).to_contain_text("投稿しました")
+    page.close()
+    page = browser.new_page()
+    page.clock.install()
+    page.route("**/*", route_request)
+    works = "/api/works"
+    notes = works + "/1/comments"
+    counts = {works: 0, notes: 0}
+    age = "0"
+    error = False
+
+    def gallery(route):
+        path = urlsplit(route.request.url).path
+        if route.request.method == "POST":
+            return route_request(route)
+        counts[path] += 1
+        version = str(counts[path])
+        data = ([dict(work, title="作品" + version)] if path == works else
+                [] if version == "1" else [dict(id=version, text="感想" + version)])
+        route.fulfill(status=503 if error else 200, headers={"Age": age}, json=data)
+
+    page.route("**/api/**", gallery)
+    page.goto("http://localhost/")
+    toggle = page.get_by_text("コメントを見る")
+    toggle.click()
+    empty = page.get_by_text("まだコメントはありません。")
+    expect(empty).to_be_visible()
+    login("ttl")
+    field("text").fill("投稿")
+    submit(page.get_by_text("コメントを投稿")).fulfill(status=201, json={})
+    expect(page.get_by_role("status")).to_contain_text("投稿しました")
+    toggle.click()
+    toggle.click()
+    page.clock.fast_forward(3500000)
+    expect(empty).to_be_visible()
+    assert counts == {works: 1, notes: 1}
+    field("text").fill("下書き")
+    saving = submit(page.get_by_text("コメントを投稿"))
+    age = "3590"
+    page.clock.fast_forward(200000)
+    expect(page.get_by_text("作品2", exact=True)).to_be_visible()
+    expect(page.get_by_text("感想2")).to_be_visible()
+    expect(field("text")).to_be_disabled()
+    saving.fulfill(status=429, json={})
+    expect(field("text")).to_be_enabled()
+    expect(field("text")).to_have_value("下書き")
+    toggle.click()
+    expect(field("text")).to_be_hidden()
+    age = "0"
+    page.clock.fast_forward(11000)
+    expect(page.get_by_text("作品3", exact=True)).to_be_visible()
+    assert counts == {works: 3, notes: 2}
+    toggle.click()
+    expect(page.get_by_text("感想3")).to_be_visible()
+    page.evaluate("""() => {
+      Object.defineProperty(document, 'hidden', {value: true, configurable: true})
+      document.dispatchEvent(new Event('visibilitychange'))
+    }""")
+    page.clock.fast_forward(3700000)
+    assert counts == {works: 3, notes: 3}
+    error = True
+    page.evaluate("""() => {
+      delete document.hidden
+      document.dispatchEvent(new Event('visibilitychange'))
+      window.dispatchEvent(new Event('pageshow'))
+    }""")
+    expect(page.get_by_text("投稿を取得できません", exact=False)).to_be_visible()
+    expect(page.get_by_text("作品3", exact=True)).to_be_hidden()
+    expect(page.get_by_text("感想3")).to_be_hidden()
+    assert counts[works] == 4
+    error = False
+    age = "3600"
+    page.get_by_role("alert").filter(has_text="投稿を取得できません").get_by_text("再取得").click()
+    expect(page.get_by_role("alert").filter(has_text="投稿を取得できません")).to_be_visible()
+    page.clock.fast_forward(3700000)
+    assert counts[works] == 5
+    age = "0"
+    page.get_by_role("alert").filter(has_text="投稿を取得できません").get_by_text("再取得").click()
+    expect(page.get_by_text("作品6", exact=True)).to_be_visible()
+    expect(field("text")).to_have_value("下書き")
     browser.close()
     print("Browser checks passed")

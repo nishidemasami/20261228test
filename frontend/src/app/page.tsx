@@ -1,5 +1,6 @@
 "use client";
-import { useState, useRef, useEffect, FormEvent } from "react";
+import { useState, useRef, FormEvent } from "react";
+import { useGallery } from "./useGallery";
 import type { CognitoUserSession } from "amazon-cognito-identity-js";
 import hljs from "highlight.js/lib/common";
 
@@ -36,42 +37,35 @@ function Painting({ code, theme }: Pick<Work, "code" | "theme">) {
     </pre>
   );
 }
-async function read(url: string) {
-  const r = await fetch(url);
-  if (!r.ok) throw Error();
-  return r.json();
-}
 function Comments({
   url,
+  visible,
   member,
   pending,
   send,
 }: {
   url: string;
+  visible: boolean;
   member: boolean;
   pending: string | null;
   send: (e: FormEvent<HTMLFormElement>, url: string) => void;
 }) {
-  const [notes, set] = useState<{ id: string; text: string }[] | null>(null);
-  const [failed, fail] = useState(false);
+  const [open, setOpen] = useState(false);
+  const { items: notes, state, retry } = useGallery<{ id: string; text: string }>(
+    url,
+    visible && open,
+  );
   return (
-    <details
-      onToggle={(e) => {
-        if (e.currentTarget.open && !notes)
-          read(url)
-            .then(set)
-            .catch(() => fail(true));
-      }}
-    >
+    <details onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>コメントを見る</summary>
-      {notes ? (
+      {open && state === "ready" ? (
         notes.length ? (
           notes.map((n) => <p key={n.id}>{n.text}</p>)
         ) : (
           <p>まだコメントはありません。</p>
         )
-      ) : failed ? (
-        "読み込めませんでした"
+      ) : state === "failed" ? (
+        <p>読み込めませんでした。<button onClick={retry}>再取得</button></p>
       ) : (
         "読み込み中…"
       )}
@@ -93,7 +87,7 @@ function Comments({
   );
 }
 export default function Home() {
-  const [works, setWorks] = useState<Work[]>([]);
+  const { items: works, state, retry } = useGallery<Work>(path);
   const [session, login] = useState<CognitoUserSession | null>(null);
   const [mode, choose] = useState("ログイン");
   const [message, tell] = useState("");
@@ -114,11 +108,6 @@ export default function Home() {
     sessionStorage.clear();
   }
 
-  useEffect(() => {
-    read(path)
-      .then(setWorks)
-      .catch(() => tell("投稿を取得できません。常設作品を表示しています。"));
-  }, []);
   async function auth(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
@@ -182,7 +171,7 @@ export default function Home() {
         edit("");
         paint("ink");
       }
-      tell("投稿しました。反映まで最大1時間かかります。");
+      tell("投稿しました。一覧と表示中のコメントは最長1時間で自動再取得します。");
     } catch {
       if (request.signal.aborted) return;
       tell(
@@ -316,8 +305,17 @@ export default function Home() {
           </form>
         </details>
       )}
+      {state === "failed" ? (
+        <p role="alert">
+          投稿を取得できません。常設作品を表示しています。
+          <button onClick={retry}>再取得</button>
+        </p>
+      ) : state === "loading" ? (
+        <p>作品を読み込み中…</p>
+      ) : null}
+      {/* Keep keyed forms mounted during refresh to preserve drafts and POSTs. */}
       {[...works, example].map((w) => (
-        <article key={w.id}>
+        <article key={w.id} hidden={!!w.id && state !== "ready"}>
           <Painting {...w} />
           <div>
             <small>{w.id ? "COLLECTION" : "常設作品"}</small>
@@ -328,6 +326,7 @@ export default function Home() {
             </a>
             {w.id && (
               <Comments
+                visible={state === "ready"}
                 url={path + "/" + w.id + "/comments"}
                 member={!!session}
                 pending={pending}
