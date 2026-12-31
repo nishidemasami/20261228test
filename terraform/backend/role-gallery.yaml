@@ -1,0 +1,163 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Terraform execution role for gallery, one environment and mode
+Parameters:
+  ServiceName:
+    Type: String
+    AllowedPattern: '[a-z][a-z0-9-]*'
+    ConstraintDescription: Use lowercase letters, digits, and hyphens starting with a letter.
+  Stage:
+    Type: String
+    AllowedValues: [develop, release]
+  Mode:
+    Type: String
+    AllowedValues: [plan, migrate, apply]
+  StateBucketName:
+    Type: String
+    AllowedPattern: '[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]'
+    ConstraintDescription: Specify the physical S3 state bucket name (not an ARN).
+  OperatorRoleArn:
+    Type: String
+    AllowedPattern: 'arn:aws:iam::[0-9]{12}:role/([A-Za-z0-9_+=,.@-]+/)*[A-Za-z0-9_+=,.@-]+'
+    ConstraintDescription: Specify an IAM role ARN (not an STS assumed-role ARN) without wildcards.
+  DistributionArn:
+    Type: String
+    AllowedPattern: 'arn:aws:cloudfront::[0-9]{12}:distribution/[A-Za-z0-9]+'
+    ConstraintDescription: Specify a CloudFront distribution ARN without wildcards.
+  OriginAccessControlArn:
+    Type: String
+    AllowedPattern: 'arn:aws:cloudfront::[0-9]{12}:origin-access-control/[A-Za-z0-9]+'
+    ConstraintDescription: Specify a CloudFront Origin Access Control ARN without wildcards.
+  PublicCachePolicyArn:
+    Type: String
+    AllowedPattern: 'arn:aws:cloudfront::[0-9]{12}:cache-policy/[A-Za-z0-9-]+'
+    ConstraintDescription: Specify a CloudFront cache policy ARN without wildcards.
+  StaticCachePolicyArn:
+    Type: String
+    AllowedPattern: 'arn:aws:cloudfront::[0-9]{12}:cache-policy/[A-Za-z0-9-]+'
+    ConstraintDescription: Specify a CloudFront cache policy ARN without wildcards.
+  ContentBucketName:
+    Type: String
+    AllowedPattern: '[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]'
+    ConstraintDescription: Specify the physical S3 content bucket name (not an ARN).
+Rules:
+  DistinctBuckets:
+    Assertions:
+      - Assert: !Not [!Equals [!Ref ContentBucketName, !Ref StateBucketName]]
+        AssertDescription: Content and Terraform state buckets must be different.
+Conditions:
+  IsApply: !Equals [!Ref Mode, apply]
+  CanWriteState: !Or
+    - !Equals [!Ref Mode, migrate]
+    - !Condition IsApply
+Resources:
+  TerraformRole:
+    Type: AWS::IAM::Role
+    Properties:
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Ref OperatorRoleArn
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: Backend
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${Stage}/${ServiceName}/terraform/StateBucketName'
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${StateBucketName}'
+                Condition:
+                  StringEquals:
+                    s3:ResourceAccount: !Ref AWS::AccountId
+                    s3:prefix:
+                      - !Sub '${Stage}/gallery/terraform.tfstate'
+                      - !Sub '${Stage}/gallery/workspaces/'
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${StateBucketName}/${Stage}/gallery/terraform.tfstate'
+                Condition:
+                  StringEquals:
+                    s3:ResourceAccount: !Ref AWS::AccountId
+              - !If
+                - CanWriteState
+                - Effect: Allow
+                  Action: s3:PutObject
+                  Resource: !Sub 'arn:${AWS::Partition}:s3:::${StateBucketName}/${Stage}/gallery/terraform.tfstate'
+                  Condition:
+                    StringEquals:
+                      s3:ResourceAccount: !Ref AWS::AccountId
+                - !Ref AWS::NoValue
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${StateBucketName}/${Stage}/gallery/terraform.tfstate.tflock'
+                Condition:
+                  StringEquals:
+                    s3:ResourceAccount: !Ref AWS::AccountId
+        - PolicyName: Workload
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [cloudfront:GetDistribution, cloudfront:ListTagsForResource]
+                Resource: !Ref DistributionArn
+              - Effect: Allow
+                Action: cloudfront:GetOriginAccessControl
+                Resource: !Ref OriginAccessControlArn
+              - Effect: Allow
+                Action: cloudfront:GetCachePolicy
+                Resource:
+                  - !Ref PublicCachePolicyArn
+                  - !Ref StaticCachePolicyArn
+              - Effect: Allow
+                Action: [s3:ListBucket, s3:GetBucketWebsite, s3:GetBucketPolicy]
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${ContentBucketName}'
+                Condition:
+                  StringEquals:
+                    s3:ResourceAccount: !Ref AWS::AccountId
+              - !If
+                - IsApply
+                - Effect: Allow
+                  Action: [cloudfront:UpdateDistribution, cloudfront:TagResource, cloudfront:UntagResource]
+                  Resource: !Ref DistributionArn
+                - !Ref AWS::NoValue
+              - !If
+                - IsApply
+                - Effect: Allow
+                  Action: cloudfront:UpdateOriginAccessControl
+                  Resource: !Ref OriginAccessControlArn
+                - !Ref AWS::NoValue
+              - !If
+                - IsApply
+                - Effect: Allow
+                  Action: cloudfront:UpdateCachePolicy
+                  Resource:
+                    - !Ref PublicCachePolicyArn
+                    - !Ref StaticCachePolicyArn
+                - !Ref AWS::NoValue
+              - !If
+                - IsApply
+                - Effect: Allow
+                  Action: s3:PutBucketPolicy
+                  Resource: !Sub 'arn:${AWS::Partition}:s3:::${ContentBucketName}'
+                  Condition:
+                    StringEquals:
+                      s3:ResourceAccount: !Ref AWS::AccountId
+                - !Ref AWS::NoValue
+      Tags:
+        - Key: Environment
+          Value: !Ref Stage
+        - Key: Project
+          Value: !Ref ServiceName
+        - Key: Root
+          Value: gallery
+        - Key: Mode
+          Value: !Ref Mode
+Outputs:
+  TerraformRoleArn:
+    Value: !GetAtt TerraformRole.Arn

@@ -38,6 +38,8 @@ aws cloudformation deploy --region "$AWS_REGION" \
   --parameter-overrides Stage="$TF_VAR_stage" ServiceName="$TF_VAR_service_name"
 ```
 
+管理者は [初期構築手順](../docs/Architecture/terraform-bootstrap.md#4-terraform-実行ロールとポリシーの作成) に従い、[api](backend/role-api.yaml)、[gallery](backend/role-gallery.yaml)、[review](backend/role-review.yaml) の実行ロール用 CloudFormation YAML を取得し、環境・ルート・用途ごとに別スタックで作成します。AWS 実機の認可確認は未完了です。
+
 次に、対象ルートの実行ロールで [初期化スクリプト](backend/init.sh) を実行します。引数は環境（develop または release）、サービス名、ルート（api、gallery または review）です。環境ごとに別の作業ディレクトリを使い、tfvars の環境・サービス名、gallery のバケットと API ドメインも照合してください。
 
 ```bash
