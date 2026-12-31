@@ -7,6 +7,10 @@ strip = true
 
 [workspace]
 members = [
+  "gallery/api",
+  "gallery/domain",
+  "gallery/dynamodb",
+  "gallery/signup",
   "api/lambda",
   "core/application",
   "core/domain",
@@ -47,3 +51,8 @@ http = "1"
 utoipa = { version = "5", features = ["uuid", "yaml"] }
 rstest = "0.26"
 proptest = "1"
+aws-config = { version = "1", default-features = false, features = ["rt-tokio", "default-https-client"] }
+aws-sdk-dynamodb = { version = "1", default-features = false, features = ["rt-tokio", "default-https-client"] }
+url = "2"
+gallery-domain = { path = "gallery/domain" }
+gallery-dynamodb = { path = "gallery/dynamodb" }

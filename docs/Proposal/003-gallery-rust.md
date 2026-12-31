@@ -1,5 +1,5 @@
 ---
-Status: draft
+Status: aprove
 ---
 # 003 ギャラリー API を Rust で再実装する
 
@@ -15,9 +15,9 @@ Rust 採用は決定済み。問い合わせ Lambda への統合は配備と DB 
 
 ## 関連 Issue・Workspace・Architecture
 
-- [現行基本設計](../Architecture/README.md)・[事前レビュー用設計](../Architecture/003-gallery-rust.md)・[費用方針](001-cost.md)
-- [#6 鮮度](https://github.com/nishidemasami/20261228test/issues/6)・[#8 ID](https://github.com/nishidemasami/20261228test/issues/8) は設計案を審査する。
-- [#7 URL](https://github.com/nishidemasami/20261228test/issues/7)・[#9 文字単位](https://github.com/nishidemasami/20261228test/issues/9) は所有者判断待ち。共有 Workspace の決定記録は未確認。
+- [現行基本設計](../Architecture/README.md)・[承認済み設計](../Architecture/003-gallery-rust.md)・[費用方針](001-cost.md)
+- [#6 鮮度](https://github.com/nishidemasami/20261228test/issues/6)・[#8 ID](https://github.com/nishidemasami/20261228test/issues/8) は承認設計に沿って試験する。
+- [#7 URL](https://github.com/nishidemasami/20261228test/issues/7)・[#9 文字単位](https://github.com/nishidemasami/20261228test/issues/9) は推奨案を実装前提とする（判断履歴参照）。
 
 ## 完了条件と証跡
 
@@ -28,3 +28,4 @@ Rust 採用は決定済み。問い合わせ Lambda への統合は配備と DB 
 ## 判断履歴（日付・判断者・理由・Status）
 
 - 2026-12-31 15:35 JST 所有者が削除済み機能の再実装言語として Rust を選択。提案全体と設計の承認は未了のため draft。
+- 2026-12-31 所有者が [PR #27](https://github.com/nishidemasami/20261228test/pull/27) の承認・マージを明言。提案を採用（aprove）。同梱設計の承認と追加指示（ルート判定後の Repository 生成）は設計003に記録。強整合読み取りと3540秒期限で進める。URL と文字数は個別回答がないため、正規化後500 ASCII 文字以内の HTTPS と他欄の UTF-16 単位を推奨案に基づく解釈とする。実装・運用試験は未完。
