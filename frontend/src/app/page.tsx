@@ -156,9 +156,11 @@ export default function Home() {
       return;
     }
     const form = e.currentTarget;
+    const body = JSON.stringify(Object.fromEntries(new FormData(form)));
     const request = new AbortController();
     activePost.current = request;
     setPending(url);
+    tell("");
     try {
       const response = await fetch(url, {
         method: "POST",
@@ -167,7 +169,7 @@ export default function Home() {
           Authorization: "Bearer " + session.getAccessToken().getJwtToken(),
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(Object.fromEntries(new FormData(form))),
+        body,
       });
       if (request.signal.aborted) return;
       if (response.status === 401) {

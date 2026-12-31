@@ -36,11 +36,12 @@ def login(user):
     expect(field("code")).to_have_value("")
     expect(field("theme")).to_have_value("ink")
     expect(page.locator("details pre.ink")).not_to_contain_text("draft")
-    expect(field("text")).to_have_value("")
+    for comment_input in page.locator('[name="text"]').all():
+        expect(comment_input).to_have_value("")
 
 
-def field(name):
-    return page.locator(f'[name="{name}"]').first
+def field(name, index=0):
+    return page.locator(f'[name="{name}"]').nth(index)
 
 
 def fill(user):
@@ -51,7 +52,8 @@ def fill(user):
             field(key).select_option(value)
         else:
             field(key).fill(value)
-    field("text").fill(user)
+    field("text", 0).fill(user)
+    field("text", 1).fill(user + "2")
     return data
 
 
@@ -65,12 +67,24 @@ def submit(button):
     return posts.pop()
 
 
+def find_browser():
+    if env := os.getenv("CHROMIUM"):
+        return env
+    for candidate in ("chromium", "chromium-browser", "google-chrome"):
+        if found := shutil.which(candidate):
+            return found
+    return None
+
+
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM") or shutil.which("chromium"))
+    browser = pw.chromium.launch(executable_path=find_browser())
     page = browser.new_page()
     page.route("**/*", route_request)
     page.goto("http://localhost/")
-    page.get_by_text("コメントを見る").first.click()
+    comments_toggles = page.get_by_text("コメントを見る")
+    expect(comments_toggles).to_have_count(2)
+    for summary in comments_toggles.all():
+        summary.click()
     publish = page.get_by_text("公開する")
     comment = page.get_by_text("コメントを投稿").first
     status = page.get_by_role("status")
@@ -96,10 +110,21 @@ with sync_playwright() as pw:
         for code in (400, 404, 429, None, 201):
             pending = submit(button)
             assert pending.request.post_data_json == (data if button == publish else {"text": "b"})
-            for control in page.locator("main details form button").all():
+            expect(status).to_have_count(0)
+            buttons = page.locator("main details form button").all()
+            assert len(buttons) == 3
+            for control in buttons:
                 expect(control).to_be_disabled()
-            for name in (data if button == publish else ["text"]):
-                expect(field(name)).to_be_disabled()
+            if button == publish:
+                for name in data:
+                    expect(field(name)).to_be_disabled()
+                expect(field("text", 0)).to_be_enabled()
+                expect(field("text", 1)).to_be_enabled()
+            else:
+                expect(field("text", 0)).to_be_disabled()
+                expect(field("text", 1)).to_be_enabled()
+                for name in data:
+                    expect(field(name)).to_be_enabled()
             button.evaluate("el => el.form.requestSubmit()")
             if code:
                 pending.fulfill(status=code, json={})
@@ -112,6 +137,7 @@ with sync_playwright() as pw:
                 if code == 201 and ((name == "text") == (button == comment)):
                     value = "ink" if name == "theme" else ""
                 expect(field(name)).to_have_value(value)
+            expect(field("text", 1)).to_have_value("b2")
         logout.click()
         login("b")
     fill("b")
@@ -120,6 +146,9 @@ with sync_playwright() as pw:
     login("c")
     fill("c")
     old.fulfill(status=401, json={})
+    expect(logout).to_have_count(1)
+    expect(status).not_to_contain_text("再度ログイン")
+    expect(field("code")).to_have_value("draftc")
     current = submit(publish)
     assert current.request.post_data_json["code"] == "draftc"
     assert current.request.headers["authorization"] == "Bearer c@example.invalid"

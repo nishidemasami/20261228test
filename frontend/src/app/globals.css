@@ -140,6 +140,9 @@ button {
   color: white;
   border: 0;
 }
+input:disabled,
+textarea:disabled,
+select:disabled,
 button:disabled {
   cursor: not-allowed;
   opacity: 0.55;
