@@ -5,7 +5,7 @@ Status: draft
 
 ## 背景と解決したい課題
 
-[一次要件](../Requirements/プログラ魅.md) は公開閲覧、ログイン後の投稿、STG 登録制限、古い表示の上限1時間、費用対策を求める。main 52426bf の [SAM](../../template.yaml) は削除済みの service/ を参照し、新規構築できない。既存環境の有無は未確認。問い合わせ API は別の経路と DB を使う。
+[一次要件](../Requirements/プログラ魅.md) は公開閲覧、ログイン後の投稿、STG 登録制限、古い表示の上限1時間、費用対策を求める。main 13bc79e の [SAM](../../template.yaml) は削除済みの service/ を参照し、新規構築できない。既存環境の有無は未確認。問い合わせ API は別の経路と DB を使う。
 
 ## 選択肢・推奨案・費用とリスク
 
@@ -17,7 +17,7 @@ Rust 採用は決定済み。問い合わせ Lambda への統合は配備と DB 
 
 - [現行基本設計](../Architecture/README.md)・[事前レビュー用設計](../Architecture/003-gallery-rust.md)・[費用方針](001-cost.md)
 - [#6 鮮度](https://github.com/nishidemasami/20261228test/issues/6)・[#8 ID](https://github.com/nishidemasami/20261228test/issues/8) は設計案を審査する。
-- [#7 URL](https://github.com/nishidemasami/20261228test/issues/7)・[#9 文字単位](https://github.com/nishidemasami/20261228test/issues/9) は所有者判断待ち。別途参照できる Workspace 文書なし。
+- [#7 URL](https://github.com/nishidemasami/20261228test/issues/7)・[#9 文字単位](https://github.com/nishidemasami/20261228test/issues/9) は所有者判断待ち。共有 Workspace の決定記録は未確認。
 
 ## 完了条件と証跡
 

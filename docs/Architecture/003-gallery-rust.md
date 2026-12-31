@@ -7,7 +7,7 @@ Status: draft
 
 ## 責務と互換性
 
-[旧 service](https://github.com/nishidemasami/20261228test/tree/84d8d5487a1d69828507e29db89cbe559722c46a2eb5968110844184e7a6418e/service) の api/gallery、core/gallery、db/gallery、api/signup を契約の基準とする。main 52426bf の AGENTS.md にある旧パスは現存しない。新設 gallery/api、gallery/domain、gallery/dynamodb、gallery/signup の各 crate に対応させる。domain に一覧・存在確認・保存の trait と入力型を置き、API が時計・ID 発行器・DB 実装を注入する。[問い合わせ](../../api/lambda/src/main.rs) の HTTP v2 イベント処理を参考にする。/api/v1/inquiry、/api/v1/inquiries、SeaORM、DSQL、terraform/api とローカル SAM は変更しない。
+[旧 service](https://github.com/nishidemasami/20261228test/tree/84d8d5487a1d69828507e29db89cbe559722c46a2eb5968110844184e7a6418e/service) の api/gallery、core/gallery、db/gallery、api/signup を契約の基準とする。main 13bc79e の AGENTS.md にある旧パスは現存しない。新設 gallery/api、gallery/domain、gallery/dynamodb、gallery/signup の各 crate に対応させる。domain に一覧・存在確認・保存の trait と入力型を置き、API が時計・ID 発行器・DB 実装を注入する。[問い合わせ](../../api/lambda/src/main.rs) の HTTP v2 イベント処理を参考にする。/api/v1/inquiry、/api/v1/inquiries、SeaORM、DSQL、terraform/api とローカル SAM は変更しない。
 
 |HTTP v2 routeKey|認可|処理と JSON|
 |---|---|---|
@@ -26,8 +26,8 @@ POST は Bearer を Gateway が Pool の issuer、Client の audience、署名�
 
 T は PutItem 成功時点。201 到着時刻やキャッシュ格納時刻で延長しない。作品とコメント双方の基表 Query は ConsistentRead=true。読取開始 R が T 以降なら保存済み行を反映する（最新30件の範囲内）。保存と競合した旧結果は R ≤ T なので、R 起算で打ち切れば T+3600秒を超えない。
 
-1. Query 直前の UTC 時刻 R に3540秒を足した期限 E を X-Gallery-Expires（Unix 秒、切捨て）で返す。200 は public, max-age=0, s-maxage=N, must-revalidate, stale-if-error=0。N は応答生成時の残秒を切り捨てる。1未満なら503。配信の API min=1、既定・最大3600、静的 min=60 を維持。障害時の旧200再利用を禁止し、配信遅延・時計差・丸めの合計60秒以内を成立条件とする。
-2. [PR #26](https://github.com/nishidemasami/20261228test/pull/26) は未マージ。固定3600秒と Age/Date 欠落時の新規扱いを改め、E と GET 開始時刻＋N−Age の早い方で非表示・再取得する。Age なしは Date で補正。期限不明、期限超過、取得失敗なら旧内容を隠し再試行を案内。復帰・再展開時も描画前に再判定。旧キャッシュ消失と対応画面への更新を確認してから保証を判定する。停止中のタブや上記誤差条件外は保証未確認。
+1. Query 直前の UTC 時刻 R に3540秒を足した期限 E を X-Gallery-Expires（Unix 秒、切捨て）で返す。200 は public, max-age=0, s-maxage=N, must-revalidate, stale-if-error=0。N は応答生成時刻から E までの残秒を切り捨てる。1未満なら503。配信の API min=1、既定・最大3600、静的 min=60 を維持。障害時の旧200再利用を禁止し、配信遅延・時計差・丸めの合計60秒以内を成立条件とする。
+2. [PR #26](https://github.com/nishidemasami/20261228test/pull/26)（main 13bc79e でマージ済み）の固定3600秒と Age/Date 欠落時の新規扱いを改め、画面は X-Gallery-Expires と Cache-Control の s-maxage=N を解析し、E と GET 開始時刻＋N−Age の早い方で非表示・再取得する。Age なしは Date で補正し、X-Gallery-Expires または s-maxage の欠落・不正時は期限不明として扱う。期限不明、期限超過、取得失敗なら旧内容を隠し再試行を案内。復帰・再展開時も描画前に再判定。旧キャッシュ消失と対応画面への更新を確認してから保証を判定する。停止中のタブや上記誤差条件外は保証未確認。
 3. 両一覧で空・非空、保存直後の miss、R<T の遅延応答、hit、T+3599/3600/3601秒、時刻欠落、オリジン障害を模擬。期限後に古い本文を表示しないこと、保存後の再 Query と新しい行を確認。許可後の STG で直通と配信の Date、Age、E、X-Cache、読取時間と画面の消去時刻を照合し、余裕超過や stale 配信なら切替を止める。
 4. 同じ読取量なら結果整合の約2倍の読み取り単位。例として4 KiB 分の Query 1万回は概算5000→10000単位。親確認は従来から強整合。月次差額は各案のミス回数×平均消費単位の差に対象地域の単価を掛け、追加の Gateway・Lambda 費も加える。実測は ConsumedCapacity、ヒット率、429、請求で比較する。実額は未測定。
 
@@ -51,10 +51,10 @@ Signup と InvokeSignup は Staging 条件、Pool の PreSignUp と SourceArn �
 
 |PR|先行条件と担当範囲|合格条件|
 |---|---|---|
-|A 共通|設計承認後。1担当が Cargo.toml、各 manifest、Cargo.lock、trait、イベント例、バイナリ名を固定。uuid v4、AWS SDK、URL 依存を集約|cargo check --workspace --locked、問い合わせ回帰|
+|A 共通|設計承認後。1担当が Cargo.toml、各 manifest、Cargo.lock、trait、イベント例、バイナリ名を固定。uuid v4、AWS SDK、URL 依存を集約|cargo fmt -- --check、cargo check --workspace --locked、cargo clippy --all-targets --all-features -- -D warnings、問い合わせ回帰|
 |B インフラ|A 後。SAM、Makefile、配信モック、README と旧パス案内|sam validate --lint、terraform/gallery の terraform test、C/D 後 sam build で2成果物|
 |C API・ドメイン・DB|A 後。4経路、#6・#8、旧行 fixture。#7・#9 は決定後に確定|認証偽装、全状態、31件降順、公開欄、DB 呼出しと保存内容をテスト|
 |D PreSignUp|A 後。専用 crate とイベント試験|許可・拒否・空・大小文字・無変更返却、B と prod 条件確認|
-|E 画面・回帰|A 後に共通例で並行。#26 の統合状況を再確認。B/C/D 後に結合|cargo test --workspace --locked、SAM ローカル HTTP と DB 代替、frontend lint/build、bash frontend/tests/browser.sh。[/ の PR #25](https://github.com/nishidemasami/20261228test/pull/25) の401・下書き破棄・送信中保護・429保持と #26 の期限・復帰を再検証|
+|E 画面・回帰|A 後に共通例で並行。main マージ済みの #26（useGallery.ts）を上記契約へ更新。B/C/D 後に結合|cargo fmt -- --check、cargo clippy --all-targets --all-features -- -D warnings、cargo test --workspace --locked、SAM ローカル HTTP と DB 代替、frontend lint/build、bash frontend/tests/browser.sh。[PR #25](https://github.com/nishidemasami/20261228test/pull/25) の401・下書き破棄・送信中保護・429保持と #26 の期限・復帰を再検証|
 
 B/C/D/E は並行可能。依存追加は A 担当に集約。担当者・期限は未定。実環境試験と移行判断は結合結果のレビュー後に分ける。
