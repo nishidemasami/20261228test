@@ -1,34 +1,49 @@
-//! # ギャラリー STG 登録制限 PreSignUp Lambda バイナリ（`gallery-signup`）
-//!
-//! AWS SAM（`template.yaml` の `Signup` 関数、`Stage=stg` 条件付き、`provided.al2023` ランタイム）向けに
-//! バイナリ名 `gallery-signup`（配備時は `bootstrap` として配置）を予約するエントリーポイント。
-//!
-//! ## 現時点（PR A）でのフェイルセーフ動作
-//!
-//! PR A ではバイナリ名・依存関係（`Cargo.lock`）・テスト用イベント例（`gallery/events/pre-signup.json`）のみを固定する。
-//! 後続の PR D で Cognito PreSignUp トリガーハンドラが実装される前に誤って配備・実行された場合、
-//! 無条件の登録許可などが生じないよう即座に [`std::process::ExitCode::FAILURE`] で異常終了する。
-//!
-//! ## 後続 PR D での実装仕様（設計 003）
-//!
-//! - 環境変数 `ALLOWED`（CloudFormation `NoEcho` の `AllowedEmails`）をカンマ分割し、`trim`・小文字化した非空要素のみを許可リストとする（空リストなら全拒否）。
-//! - イベントの `request.userAttributes.email` も同様に `trim`・小文字化し、完全一致した場合のみ、未知フィールドを含め元の JSON イベントを **無変更** で返却する（自動確認フラグ等は変更しない）。
-//! - メールアドレス・イベント本文・許可リストをログに出力しない。本番環境（`prod`）では関数および Cognito トリガー自体を作成しない。
+//! STG の Cognito PreSignUp 専用 Lambda。許可時も自動確認は行わない。
 
-// 後続の PR D（Cognito PreSignUp Lambda ハンドラ）で使用するため、
-// PR A（共通基盤）で依存関係と Cargo.lock を先行固定している。
-use lambda_runtime as _;
-use serde_json as _;
-use tokio as _;
+use lambda_runtime::{Error, LambdaEvent, service_fn};
+use serde_json::Value;
 
-/// ハンドラ接続前の配備・誤許可を防ぐための予約用エントリーポイント（常に失敗終了コードを返す）。
-fn main() -> std::process::ExitCode {
-    std::process::ExitCode::FAILURE
+/// 空要素を除き、比較用のメールアドレスだけを保持する。
+fn allowed_emails(config: &str) -> Vec<String> {
+    config
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+/// 比較のための正規化は入力に書き戻さず、未知の属性も保持する。
+/// Cognito に返す拒否理由にはイベントや設定の内容を含めない。
+async fn pre_signup(event: LambdaEvent<Value>, allowed: &[String]) -> Result<Value, &'static str> {
+    const DENIED: &str = "Sign-up denied";
+    let email = event
+        .payload
+        .pointer("/request/userAttributes/email")
+        .and_then(Value::as_str)
+        .ok_or(DENIED)?
+        .trim()
+        .to_lowercase();
+    if allowed.contains(&email) {
+        Ok(event.payload)
+    } else {
+        Err(DENIED)
+    }
+}
+
+/// 設定の欠落や読み取り失敗は空リストとして全件拒否する。
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<(), Error> {
+    let allowed = allowed_emails(&std::env::var("ALLOWED").unwrap_or_default());
+    lambda_runtime::run(service_fn(|event| pre_signup(event, &allowed))).await
 }
 
 #[cfg(test)]
 mod tests {
+    use super::{allowed_emails, pre_signup};
+    use lambda_runtime::LambdaEvent;
     use serde_json::Value;
+    use serde_json::json;
 
     /// PR D と共有する Cognito PreSignUp イベントフィクスチャ。
     const PRE_SIGNUP_EVENT: &str = include_str!("../../events/pre-signup.json");
@@ -67,5 +82,62 @@ mod tests {
         let round_tripped: Value =
             serde_json::from_str(&serde_json::to_string(&parsed).unwrap()).unwrap();
         assert_eq!(round_tripped, parsed);
+    }
+
+    /// 本番と同じイベント入口にフィクスチャを渡す。
+    async fn invoke(payload: Value, config: &str) -> Result<Value, &'static str> {
+        pre_signup(
+            LambdaEvent::new(payload, Default::default()),
+            &allowed_emails(config),
+        )
+        .await
+    }
+
+    /// 未知の欄、元の表記、自動確認・検証フラグを含め、イベント全体を保持する。
+    #[tokio::test]
+    async fn exact_match_preserves_event() {
+        let mut event: Value = serde_json::from_str(PRE_SIGNUP_EVENT).unwrap();
+        event["request"]["userAttributes"]["email"] = json!(" FiXTure@Example.invalid ");
+        event["request"]["userAttributes"]["custom:extra"] = json!("extra");
+        event["response"]["future"] = json!(null);
+        event["unknown"] = json!([1, {"nested": true}]);
+        let result = invoke(
+            event.clone(),
+            ", other@example.invalid, , fixture@EXAMPLE.INVALID ,",
+        )
+        .await
+        .unwrap();
+        assert_eq!(result, event);
+    }
+
+    /// 部分一致、未登録、空リストは同一の固定エラーで拒否する。
+    #[tokio::test]
+    async fn rejects_non_matches() {
+        for config in [
+            "",
+            " , ,\t",
+            "other@example.invalid",
+            "fixture",
+            "@example.invalid",
+            "xfixture@example.invalid",
+            "fixture@example.invalid.extra",
+        ] {
+            let event = serde_json::from_str(PRE_SIGNUP_EVENT).unwrap();
+            assert_eq!(invoke(event, config).await.unwrap_err(), "Sign-up denied");
+        }
+    }
+
+    /// メール欠落・型違い・空文字を空の許可要素と一致させない。
+    #[tokio::test]
+    async fn rejects_missing_or_invalid_email() {
+        let mut event: Value = serde_json::from_str(PRE_SIGNUP_EVENT).unwrap();
+        let config = ", ,fixture@example.invalid,";
+        for value in [json!(null), json!(123), json!(""), json!(" \t")] {
+            event["request"]["userAttributes"]["email"] = value;
+            assert!(invoke(event.clone(), config).await.is_err());
+        }
+        event["request"]["userAttributes"] = json!({});
+        assert!(invoke(event, config).await.is_err());
+        assert!(invoke(json!({}), config).await.is_err());
     }
 }
