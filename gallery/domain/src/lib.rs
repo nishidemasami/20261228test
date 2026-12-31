@@ -25,16 +25,9 @@
 //! gallery-dynamodb (Amazon DynamoDB による Repository 実装)
 //! ```
 //!
-//! ## 先行固定している依存クレート（PR A）
-//!
-//! `Cargo.toml` の `url` および `uuid`（`v4` feature）は、後続の PR C で実装する出典 HTTPS URL の WHATWG 互換正規化検証（Issue #7）と、
-//! `UNIXミリ秒-小文字UUIDv4` 形式の作品・コメント ID 検証および発行（Issue #8）で使用するため、共通基盤（PR A）で先行固定している。
-
 use async_trait::async_trait;
-// 後続の PR C（ドメイン入力検証・ID 形式照合および生成）で使用するため、
-// PR A（共通基盤）で依存関係と Cargo.lock を先行固定している。
-use url as _;
-use uuid as _;
+use url::Url;
+use uuid::{Uuid, Variant};
 
 /// 作品の公開データ欄。
 ///
@@ -191,4 +184,100 @@ pub trait Repository: Send + Sync {
         author: &str,
         publication: Publication,
     ) -> Result<(), Unavailable>;
+}
+
+/// 作品とコメントの共通 ID。UUID の寛容なパース結果だけでは受理しない。
+pub fn valid_id(id: &str) -> bool {
+    let Some((ms, tail)) = id.split_once('-') else {
+        return false;
+    };
+    ms.len() == 13
+        && ms.bytes().all(|c| c.is_ascii_digit())
+        && Uuid::parse_str(tail).is_ok_and(|u| {
+            u.get_version_num() == 4 && u.get_variant() == Variant::RFC4122 && u.to_string() == tail
+        })
+}
+
+pub fn issue_id(ms: u64) -> Option<String> {
+    (ms < 10_000_000_000_000).then(|| format!("{ms:013}-{}", Uuid::new_v4()))
+}
+
+fn field(value: &str, max: usize) -> bool {
+    !value.trim().is_empty() && value.encode_utf16().count() <= max
+}
+
+fn source(input: &str) -> Option<String> {
+    let input = input.trim();
+    if !input.get(..8)?.eq_ignore_ascii_case("https://") {
+        return None;
+    }
+    // パーサーが空の userinfo を消す前に authority を確認する。
+    let authority = input[8..].split(['/', '?', '#', '\\']).next()?;
+    if authority.is_empty() || authority.contains('@') {
+        return None;
+    }
+    let url = Url::parse(input).ok()?;
+    (url.has_host()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.as_str().is_ascii()
+        && url.as_str().len() <= 500)
+        .then(|| url.into())
+}
+
+impl Work {
+    pub fn validated(mut self) -> Option<Self> {
+        self.source = source(&self.source)?;
+        (field(&self.title, 80)
+            && field(&self.credit, 200)
+            && field(&self.note, 800)
+            && field(&self.code, 6000)
+            && matches!(self.theme.as_str(), "ink" | "paper" | "forest"))
+        .then_some(self)
+    }
+}
+impl Comment {
+    pub fn validated(self) -> Option<Self> {
+        field(&self.text, 800).then_some(self)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn normalized_length() {
+        assert_eq!(
+            source(" HTTPS://EXAMPLE.ORG ").as_deref(),
+            Some("https://example.org/")
+        );
+        for suffix in [479, 480, 481] {
+            assert_eq!(
+                source(&format!("https://example.org/{}", "a".repeat(suffix))).is_some(),
+                suffix <= 480
+            );
+        }
+        for invalid in [
+            "https:example.org",
+            "https://@example.org",
+            "https://a@example.org",
+            "http://example.org",
+            "https:///",
+            "https:///example.org",
+            &format!("https://example.org/{}", "和".repeat(480)),
+        ] {
+            assert!(source(invalid).is_none())
+        }
+    }
+    #[test]
+    fn utf16_limits() {
+        for max in [80, 200, 800, 6000] {
+            let mixed = format!("漢😀𠮷{}", "a".repeat(max - 5));
+            assert!(field(&mixed, max));
+            assert!(!field(&(mixed + "a"), max));
+            assert!(field(&"𠮷".repeat(max / 2), max));
+            assert!(!field(&"𠮷".repeat(max / 2 + 1), max));
+        }
+        assert!(valid_id(&issue_id(1798700400000).unwrap()));
+    }
 }

@@ -173,3 +173,6 @@ pub async fn dispatch<'a, T, U, R, F: Future<Output = Result<U, StatusCode>>>(
         Plan::Database(command) => execute(command, factory()).await,
     }
 }
+
+mod handler;
+pub use handler::handle;
