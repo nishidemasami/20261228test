@@ -10,4 +10,4 @@
 
 担当・期限は未定。
 
-- CloudFront 移行の運用確認は対象環境の有無を確認し、既存配信があれば Retain・import 後の plan と疎通を記録する。旧ギャラリー用 SAM の新規構築には削除済み Lambda の扱いの決定が必要。
+- CloudFront 移行の運用確認は対象環境の有無を確認し、既存配信があれば Retain・import 後の plan と疎通を記録する。[003](../Proposal/003-gallery-rust.md) で Rust 再実装を計画。[設計案](../Architecture/003-gallery-rust.md) の #6・#8 をレビューし、#7・#9 の選択と提案・設計の順次承認後に製造する。既存資産保持と新設 STG は別に検証する。
