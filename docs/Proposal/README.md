@@ -12,3 +12,5 @@
 [001 全環境の月次費用通知](001-cost.md) は採用済み。実装・運用確認は [#23](https://github.com/nishidemasami/20261228test/issues/23)。
 
 [002 Terraform 実行ロールに必要な IAM 権限を文書化する](002-terraform-iam.md) は採用済み。実施タスクは [#14](https://github.com/nishidemasami/20261228test/issues/14)。
+
+[003 ギャラリー API の Rust 再実装](003-gallery-rust.md) は draft。言語選択済み、提案と設計は承認待ち。
