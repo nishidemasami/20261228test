@@ -1,0 +1,4 @@
+[profile.pages.junit]
+path = "junit.xml"
+store-success-output = false
+store-failure-output = false

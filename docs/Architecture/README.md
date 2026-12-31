@@ -2,6 +2,8 @@
 
 [要件](../Requirements/プログラ魅.md) ｜ [Terraform（配信・問い合わせ API）](../../terraform/README.md) ｜ [ギャラリー残存スタック](../../template.yaml) ｜ [DB](../../db/template.yaml) ｜ [バケット](../../retained/template.yaml) ｜ [運用候補](../Proposal/001-cost.md)
 
+[GitHub Pages での資料公開](github-pages.md) は、開発資料の生成・検査・公開を担当する。アプリケーションの AWS 配信とは独立している。
+
 ## 構成
 
 ```mermaid

@@ -4,6 +4,10 @@
 
 [基本設計](docs/Architecture/README.md) · [提案一覧](docs/Proposal/README.md) · [資料目次](docs/SUMMARY.md) · [dot](AGENTS.md) · [AI PMO](.agents/skills/ai-pmo/SKILL.md)
 
+## 開発資料
+
+[GitHub Pages](https://nishidemasami.github.io/20261228test/) に HonKit、Rustdoc、Storybook、Terraform、DB 定義書、Allure をまとめます。[初回設定・ローカル生成・障害対応](docs/Architecture/github-pages.md) と [CI の実行履歴](https://github.com/nishidemasami/20261228test/actions/workflows/pages.yaml) を参照してください。
+
 ## 手元で見る
 
 Node.js 22 と npm を使います。

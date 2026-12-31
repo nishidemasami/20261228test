@@ -31,3 +31,7 @@ out/
 *.tsbuildinfo
 samconfig.toml
 frontend/next-env.d.ts
+
+# Documentation builds
+/_site/
+/frontend/storybook-static/
