@@ -6,7 +6,8 @@ binary = target/$(TARGET)/release/$(package)
 build-Service: package := gallery-api
 build-Signup: package := gallery-signup
 build-Service build-Signup:
-	@test -n "$(ARTIFACTS_DIR)"
+	@test -n "$(ARTIFACTS_DIR)" && test "$(abspath $(ARTIFACTS_DIR))" != /
+	@rm -f -- "$(ARTIFACTS_DIR)/bootstrap"
 	cargo build --locked --release --target $(TARGET) --target-dir target -p $(package) --bin $(package)
 	@header=$$(LC_ALL=C readelf --file-header "$(binary)") && \
 	printf '%s\n' "$$header" | awk '\
@@ -29,4 +30,4 @@ build-Service build-Signup:
 		} \
 		END { if (!seen) print "$(package): missing GLIBC version requirements"; exit (!seen || bad) }' >&2
 	python3 gallery/check_runtime.py "$(binary)"
-	install -Dm755 "$(binary)" "$(ARTIFACTS_DIR)/bootstrap"
+	install -DTm755 "$(binary)" "$(ARTIFACTS_DIR)/bootstrap"
