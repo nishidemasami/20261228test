@@ -161,91 +161,9 @@ Terraform 実行ロールでは GitHub Actions から AWS に接続しない。�
 
 [全環境の月次費用](monthly-cost.md)（[Proposal 001](../Proposal/001-cost.md) / [#23](https://github.com/nishidemasami/20261228test/issues/23)）では、請求参照アカウントで [GitHub Actions](../../.github/workflows/monthly-cost.yaml) が Cost Explorer を集計し、明細を非公開 S3 バケットの `monthly/` 配下へ保存する。Terraform 実行ロールや state バケットとは別スタックで管理し、人間用ロールと共有しない。
 
-以下を管理者の安全な作業ディレクトリに `monthly-cost-role.yaml` として保存する。既存の GitHub OIDC Provider（`token.actions.githubusercontent.com`）がある場合は重複作成せず、その ARN を `GitHubOidcProviderArn` に指定する（未作成の場合のみ管理者が別途作成する）。既存の保管バケットを利用する場合は `CostReportBucket` リソースを除き、既存バケット名を参照する。
+対象コミットの [monthly-cost-role.yaml](../../terraform/backend/monthly-cost-role.yaml) を開き、Download raw file で保存する。これを月次専用の正本とする。#29 の Terraform CI ロールには使わない。請求参照アカウントの既存 GitHub OIDC Provider（`token.actions.githubusercontent.com`）の ARN を `GitHubOidcProviderArn` に指定し、未作成の場合のみ管理者が別途作成する。既存の外部バケットを使う場合は新規作成部分を除き、出力とポリシーの参照も既存名に置き換えてレビューする。
 
-```yaml
-AWSTemplateFormatVersion: '2010-09-09'
-Description: GitHub OIDC role and private S3 bucket for monthly AWS cost reports
-Parameters:
-  ServiceName:
-    Type: String
-    AllowedPattern: '[a-z][a-z0-9-]*'
-  GitHubOidcProviderArn:
-    Type: String
-    AllowedPattern: 'arn:aws:iam::[0-9]{12}:oidc-provider/token\.actions\.githubusercontent\.com'
-  GitHubRepository:
-    Type: String
-    Default: nishidemasami/20261228test
-    AllowedPattern: '[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+'
-  CostBucketName:
-    Type: String
-    AllowedPattern: '[a-z0-9][a-z0-9-]{1,61}[a-z0-9]'
-Resources:
-  CostReportBucket:
-    Type: AWS::S3::Bucket
-    DeletionPolicy: Retain
-    UpdateReplacePolicy: Retain
-    Properties:
-      BucketName: !Ref CostBucketName
-      BucketEncryption:
-        ServerSideEncryptionConfiguration:
-          - ServerSideEncryptionByDefault:
-              SSEAlgorithm: AES256
-      OwnershipControls:
-        Rules:
-          - ObjectOwnership: BucketOwnerEnforced
-      PublicAccessBlockConfiguration:
-        BlockPublicAcls: true
-        BlockPublicPolicy: true
-        IgnorePublicAcls: true
-        RestrictPublicBuckets: true
-      VersioningConfiguration:
-        Status: Enabled
-      Tags:
-        - Key: Project
-          Value: !Ref ServiceName
-        - Key: Purpose
-          Value: monthly-cost
-  MonthlyCostRole:
-    Type: AWS::IAM::Role
-    Properties:
-      MaxSessionDuration: 3600
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Federated: !Ref GitHubOidcProviderArn
-            Action: sts:AssumeRoleWithWebIdentity
-            Condition:
-              StringEquals:
-                token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub 'repo:${GitHubRepository}:ref:refs/heads/main'
-      Policies:
-        - PolicyName: MonthlyCostReport
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action: ce:GetCostAndUsage
-                Resource: '*'
-              - Effect: Allow
-                Action: s3:PutObject
-                Resource: !Sub 'arn:${AWS::Partition}:s3:::${CostReportBucket}/monthly/*'
-                Condition:
-                  StringEquals:
-                    s3:ResourceAccount: !Ref AWS::AccountId
-      Tags:
-        - Key: Project
-          Value: !Ref ServiceName
-        - Key: Purpose
-          Value: monthly-cost
-Outputs:
-  CostBucketName:
-    Value: !Ref CostReportBucket
-  MonthlyCostRoleArn:
-    Value: !GetAtt MonthlyCostRole.Arn
-```
+適用前に[月次費用の照合手順](monthly-cost.md#oidc-照合と動作確認)で、実際の aud と sub をテンプレートの `StringEquals` と照合する。既存スタックでは旧パラメーター `GitHubRepository` は不要。独自構成を維持し、必要な場合だけ信頼条件を更新する。
 
 コンソール操作は 4.5 と同様に「変更セットを作成」でレビューしてから実行し、CREATE_COMPLETE 後に終了保護を有効化する（スタック名例: `<service>-monthly-cost`）。完了後、出力の `MonthlyCostRoleArn` を GitHub Actions secret `COST_ROLE_ARN`、`CostBucketName` を Variable `COST_BUCKET`、保管リージョンを `COST_REGION`、コスト配分タグ `Project` の値を `COST_PROJECT` に登録する。
 
