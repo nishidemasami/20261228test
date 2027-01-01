@@ -35,19 +35,29 @@ run "preserve_existing_origin_ssl_and_tags" {
   }
 }
 
-# Resolve distinct mock policy IDs at plan time to catch swapped bindings.
+# Terraform 1.10 cannot override computed IDs during plan. Seed only the
+# two policies in mock state so the distribution never needs mock destruction.
+run "seed_policy_ids" {
+  command = apply
+  plan_options {
+    target = [aws_cloudfront_cache_policy.public, aws_cloudfront_cache_policy.static]
+  }
+  variables {
+    bucket     = "example-gallery"
+    api_domain = "example.execute-api.ap-northeast-1.amazonaws.com"
+  }
+  override_resource {
+    target = aws_cloudfront_cache_policy.public
+    values = { id = "public" }
+  }
+  override_resource {
+    target = aws_cloudfront_cache_policy.static
+    values = { id = "static" }
+  }
+}
+
 run "public_cache_and_member_forwarding" {
   command = plan
-  override_resource {
-    target          = aws_cloudfront_cache_policy.public
-    override_during = plan
-    values          = { id = "public" }
-  }
-  override_resource {
-    target          = aws_cloudfront_cache_policy.static
-    override_during = plan
-    values          = { id = "static" }
-  }
   variables {
     bucket     = "example-gallery"
     api_domain = "example.execute-api.ap-northeast-1.amazonaws.com"

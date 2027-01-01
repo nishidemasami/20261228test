@@ -26,7 +26,7 @@ Resources:
     Properties:
       Runtime: provided.al2023
       Architectures: [x86_64]
-      CodeUri: .
+      CodeUri: gallery/sam/
       Handler: bootstrap
       Environment:
         Variables:
@@ -89,7 +89,7 @@ Resources:
     Type: AWS::Serverless::Function
     Metadata: {BuildMethod: makefile}
     Properties:
-      CodeUri: .
+      CodeUri: gallery/sam/
       Runtime: provided.al2023
       Architectures: [x86_64]
       Handler: bootstrap

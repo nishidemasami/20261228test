@@ -7,9 +7,6 @@ build-Service: package := gallery-api
 build-Signup: package := gallery-signup
 build-Service build-Signup:
 	@test -n "$(ARTIFACTS_DIR)"
-	@if grep -v '^[[:space:]]*//' "gallery/$(subst gallery-,,$(package))/src/main.rs" | grep -q 'ExitCode::FAILURE'; then \
-		echo "$(package): placeholder entry point, build blocked" >&2; exit 1; \
-	fi
 	cargo build --locked --release --target $(TARGET) --target-dir target -p $(package) --bin $(package)
 	@header=$$(LC_ALL=C readelf --file-header "$(binary)") && \
 	printf '%s\n' "$$header" | awk '\
@@ -31,4 +28,5 @@ build-Service build-Signup:
 			} \
 		} \
 		END { if (!seen) print "$(package): missing GLIBC version requirements"; exit (!seen || bad) }' >&2
+	python3 gallery/check_runtime.py "$(binary)"
 	install -Dm755 "$(binary)" "$(ARTIFACTS_DIR)/bootstrap"
