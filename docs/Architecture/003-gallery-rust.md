@@ -9,6 +9,7 @@ Status: Approve
 
 - 2026-12-31 所有者が [PR #27](https://github.com/nishidemasami/20261228test/pull/27) の承認・マージを明言し、実装に向けて Repository の new をルート判定後にするよう依頼。同 PR の提案採用を確認し、同梱の基本設計を承認済み（Approve）として製造を開始。追加指示を以下の生成順に反映。
 - #6 は強整合読み取りと3540秒の期限を採用。#7・#9 は個別の選択回答なし。推奨案（正規化後500 ASCII 文字以内の HTTPS URL、その他の長さは UTF-16 単位）を実装前提と解釈し、C/E で共通例を照合する。
+- 2027-01-02 [PR #32](https://github.com/nishidemasami/20261228test/pull/32) のローカル検証で、CodeUri がルートの場合はビルド前の直接梱包に作業ツリー全体が含まれることを合成ファイルで確認。梱包範囲をビルド入口に限定し、5資産の保持設定と置換・削除時の中止条件を配備境界に反映。実環境の変更セットは未確認。
 
 ## 責務と互換性
 
@@ -45,11 +46,11 @@ T は PutItem 成功時点。201 到着時刻やキャッシュ格納時刻で�
 
 ## 配備境界と復旧
 
-[template.yaml](../../template.yaml) の Service と Signup は provided.al2023、Handler bootstrap、別々の成果物とする。CodeUri は workspace ルート、SAM makefile の build-Service / build-Signup で Linux x86_64 向け各バイナリを ARTIFACTS_DIR/bootstrap に配置。Service は Timeout 6、Gallery の Query/GetItem/PutItem のみ。Http の各経路 Rate 10、Burst 100 を維持する。[terraform/gallery](../../terraform/gallery/main.tf) は /api/* で Authorization を転送しキャッシュキーから除外、GET/HEAD のみキャッシュする。
+[template.yaml](../../template.yaml) の Service と Signup は provided.al2023、Handler bootstrap、別々の成果物とする。元テンプレートの直接梱包で workspace 全体を含めないよう、CodeUri は Makefile 専用の `gallery/sam/` に限定する。`sam build --build-in-source` から workspace ルートの build-Service / build-Signup を呼び、模擬 Runtime API への取得要求を確認して Linux x86_64 向け各バイナリを ARTIFACTS_DIR/bootstrap に配置。Service は Timeout 6、Gallery の Query/GetItem/PutItem のみ。Http の各経路 Rate 10、Burst 100 を維持する。[terraform/gallery](../../terraform/gallery/main.tf) は /api/* で Authorization を転送しキャッシュキーから除外、GET/HEAD のみキャッシュする。
 
 Signup と InvokeSignup は Staging 条件、Pool の PreSignUp と SourceArn を維持。ALLOWED は NoEcho の AllowedEmails をカンマ分割し空要素を除く。双方 trim・小文字化したメール完全一致だけ元イベントを無変更で返し、欠落・空リスト・部分一致は拒否。自動確認なし。prod は hook・権限ともなし。既存利用者は失効させない。メール・イベント・トークンをログに残さない。
 
-- 既存環境はスタック、物理 ID、配信 state、旧成果物、バックアップと復元可否を先に確認。Gallery の両 Retain を維持し、Pool/Client には同等の保持策を検討。Retain 単独では再接続できない。Gallery、Pool、Client、Site、Http の置換・削除、配信の二重作成があれば中止。既存配信は取り込みと差分ゼロ確認後に扱う。既存作品・コメントと既存ユーザーの SRP 再ログインを前後比較。失敗時は旧関数と画面・設定に戻し、保存行と Pool を残す。旧成果物がなければ切替保留。
+- 既存環境はスタック、物理 ID、配信 state、旧成果物、バックアップと復元可否を先に確認。Gallery、Pool、Client、Site、Http は DeletionPolicy と UpdateReplacePolicy に Retain を設定。Retain は物理資産を残しても置換・削除操作を止めず、再接続も保証しない。変更セットにこの5資産の置換の可能性や削除がある場合、または配信を二重作成する場合は中止。既存配信は取り込みと差分ゼロ確認後に扱う。既存作品・コメントと既存ユーザーの SRP 再ログインを前後比較。失敗時は旧関数と画面・設定に戻し、保存行と Pool を残す。旧成果物がなければ切替保留。
 - 新設 STG は別スタック・別 state、空テーブルと新規 Pool。SAM 出力 Bucket/ApiDomain を配信へ、PoolId/ClientId を画面ビルドへ渡す。許可・拒否登録、メール確認、ログイン、公開一覧、投稿、制限を確認。既存データ移行の証跡には使わない。AWS 操作は別途許可後。
 
 ## 承認後の実装 PR と依存

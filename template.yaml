@@ -21,15 +21,19 @@ Conditions:
 Resources:
   Signup:
     Type: AWS::Serverless::Function
+    Metadata: {BuildMethod: makefile}
     Condition: Staging
     Properties:
-      Runtime: nodejs22.x
-      CodeUri: service/api/
-      Handler: signup.handler
+      Runtime: provided.al2023
+      Architectures: [x86_64]
+      CodeUri: gallery/sam/
+      Handler: bootstrap
       Environment:
         Variables:
           ALLOWED: !Ref AllowedEmails
   Pool:
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Type: AWS::Cognito::UserPool
     Properties:
       UsernameAttributes: [email]
@@ -45,6 +49,8 @@ Resources:
       FunctionName: !GetAtt Signup.Arn
       SourceArn: !GetAtt Pool.Arn
   Client:
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Type: AWS::Cognito::UserPoolClient
     Properties:
       UserPoolId: !Ref Pool
@@ -64,6 +70,8 @@ Resources:
         - {AttributeName: pk, KeyType: HASH}
         - {AttributeName: id, KeyType: RANGE}
   Http:
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Type: AWS::Serverless::HttpApi
     Properties:
       StageName: '$default'
@@ -79,10 +87,12 @@ Resources:
               audience: [!Ref Client]
   Service:
     Type: AWS::Serverless::Function
+    Metadata: {BuildMethod: makefile}
     Properties:
-      CodeUri: service/
-      Runtime: nodejs22.x
-      Handler: api/gallery.handler
+      CodeUri: gallery/sam/
+      Runtime: provided.al2023
+      Architectures: [x86_64]
+      Handler: bootstrap
       Timeout: 6
       Environment:
         Variables:
@@ -120,6 +130,8 @@ Resources:
             Path: '/api/works/{id}/comments'
             Auth: {Authorizer: Member}
   Site:
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Type: AWS::S3::Bucket
     Properties:
       PublicAccessBlockConfiguration:

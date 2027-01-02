@@ -90,6 +90,7 @@ resource "aws_cloudfront_distribution" "site" {
     cache_policy_id        = aws_cloudfront_cache_policy.static.id
     compress               = true
   }
+  # AllViewerExceptHostHeader forwards Authorization. Public GET must ignore viewer identity.
   ordered_cache_behavior {
     path_pattern             = "/api/*"
     target_origin_id         = "api"
